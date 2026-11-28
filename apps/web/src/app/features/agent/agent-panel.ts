@@ -16,7 +16,7 @@ import {
   LucideSquarePen,
   LucideX,
 } from '@lucide/angular';
-import type { AgentUpload } from '@platin/contracts';
+import type { AgentMessage, AgentUpload } from '@platin/contracts';
 import { PlButton } from '@platin/web-ui';
 import { errorMessage } from '../../core/errors';
 import { AgentMessageView } from './agent-message';
@@ -141,8 +141,8 @@ import { AGENT_TEXTS } from './agent.texts';
         }
         @if (store.pending(); as pending) {
           <div class="flex flex-col gap-1 text-[15px]" aria-busy="true">
-            @if (pending.text) {
-              <p class="whitespace-pre-wrap">{{ pending.text }}</p>
+            @if (pendingMessage(); as partial) {
+              <pl-agent-message [message]="partial" />
             } @else {
               <p class="animate-pulse text-sm text-muted">{{ toolLabel(pending.tool) }}</p>
             }
@@ -245,6 +245,23 @@ export class AgentPanel {
   protected readonly uploading = signal(false);
   protected readonly uploadError = signal<string | null>(null);
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
+
+  /** The answer while it arrives, formatted like the final one (amounts with pl-money). */
+  protected readonly pendingMessage = computed<AgentMessage | null>(() => {
+    const text = this.store.pending()?.text ?? '';
+    // A token still arriving ("{{money:35") is not shown until it closes.
+    const visible = text.replace(/\{\{[^}]*\}?$/, '');
+    return visible.trim()
+      ? {
+          id: 'pending',
+          role: 'ASSISTANT',
+          content: visible,
+          blocks: [],
+          proposal: null,
+          createdAt: '',
+        }
+      : null;
+  });
 
   protected readonly usageText = computed(() => {
     const usage = this.store.status()?.usage;
