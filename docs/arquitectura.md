@@ -853,7 +853,7 @@ model Transfer {
   - `POST /transfers` acepta `payout: true` sin `units` (INV-14).
   - `GET /investments?accountId=` filtra por cuenta (404 si la cuenta no es del usuario). Cada posición suma `weight` (su peso en el total de la respuesta, en moneda base, ratio con 4 decimales) y la respuesta suma `byCurrency` (valor en moneda base por moneda, con su peso) y `byAccount` (lo mismo por cuenta).
   - `GET /investments/history?accountId=&months=12` devuelve `{ currency, points: [{ period, value, invested }] }`: valor e invertido en moneda base al último día de cada mes, y un último punto con el valor en vivo de hoy.
-- **Script** `apps/api/scripts/reconcile-linked-investments.mjs` (con `--dry-run`): valuación `AUTO` de hoy para cada reserva vinculada cuyo saldo no coincide con su valor de mercado. Se corre una vez en producción después del deploy de la fase 45.
+- **Script** `apps/api/scripts/reconcile-linked-investments.mjs` (con `--dry-run`): valuación `AUTO` de hoy para cada reserva vinculada cuyo saldo no coincide con su valor de mercado. Opcional: se corre una vez contra producción después del deploy de la fase 45, desde una máquina local con el `DATABASE_URL` de Neon; si no, la valuación automática de fin de mes hace la misma corrección (ADR 0043).
 
 | Método y ruta | Caso de uso |
 | --- | --- |
