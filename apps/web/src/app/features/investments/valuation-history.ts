@@ -18,11 +18,14 @@ import { INVESTMENTS_TEXTS } from './investments.texts';
   template: `
     <div class="flex items-baseline justify-between">
       <h2 class="text-lg font-bold">{{ t.title }}</h2>
-      <a
-        routerLink="/app/inversiones/actualizar"
-        class="min-h-11 content-center font-semibold text-brand-strong"
-        >{{ t.update }}</a
-      >
+      <!-- INV-16: a linked one or a term deposit is not updated by hand. -->
+      @if (!automatic()) {
+        <a
+          routerLink="/app/inversiones/actualizar"
+          class="min-h-11 content-center font-semibold text-brand-strong"
+          >{{ t.update }}</a
+        >
+      }
     </div>
     @if (items().length === 0) {
       <p class="rounded-tile bg-surface p-4 text-[15px] text-muted">{{ t.empty }}</p>
@@ -57,22 +60,26 @@ import { INVESTMENTS_TEXTS } from './investments.texts';
       @if (error()) {
         <p class="rounded-2xl bg-expense-soft px-4 py-3 text-sm" role="alert">{{ error() }}</p>
       }
-      <button
-        plButton="ghost"
-        type="button"
-        class="self-center"
-        [disabled]="busy()"
-        (click)="undo()"
-      >
-        {{ t.undo }}
-      </button>
-      <p class="text-center text-xs text-muted">{{ t.undoHint }}</p>
+      @if (!automatic()) {
+        <button
+          plButton="ghost"
+          type="button"
+          class="self-center"
+          [disabled]="busy()"
+          (click)="undo()"
+        >
+          {{ t.undo }}
+        </button>
+        <p class="text-center text-xs text-muted">{{ t.undoHint }}</p>
+      }
     }
   `,
 })
 export class ValuationHistory {
   readonly pocketId = input.required<string>();
   readonly currency = input.required<Currency>();
+  /** Linked or a term deposit: valued by itself, without "Actualizar valor" nor undo. */
+  readonly automatic = input(false);
 
   protected readonly t = INVESTMENTS_TEXTS.history;
   private readonly store = inject(InvestmentsStore);

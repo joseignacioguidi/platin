@@ -9,6 +9,7 @@ import {
   localDateAt,
   marketValue,
   Money,
+  priceBase,
   termDepositPosition,
   TermDepositTerms,
   UnitsChange,
@@ -195,7 +196,9 @@ export class InvestmentPricingService {
       const held = holdingUnits(holding.initialUnits, data.changes.get(pocket.id) ?? []);
       const price = latest.get(holding.instrumentId);
       // Without any stored price yet, it shows its balance until the first one arrives.
-      const value = price ? marketValue(held, price.price, pocket.currency) : summary.value;
+      const value = price
+        ? marketValue(held, price.price, pocket.currency, priceBase(holding.listing.type))
+        : summary.value;
       const liveYield = value.subtract(summary.invested);
       return {
         ...empty,
@@ -234,7 +237,7 @@ export class InvestmentPricingService {
     const price = await this.prices.priceAt(holding.instrumentId, day);
     if (!price) return null;
     const held = holdingUnits(holding.initialUnits, data.changes.get(pocket.id) ?? [], day);
-    return marketValue(held, price.price, pocket.currency);
+    return marketValue(held, price.price, pocket.currency, priceBase(holding.listing.type));
   }
 
   /** From when each automatic investment has its value, for autoValuationsDue. */

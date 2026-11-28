@@ -21,7 +21,13 @@ import { Today } from '../../core/today';
 import { ACCOUNTS_TEXTS } from '../accounts/accounts.texts';
 import { PocketFormData, PocketFormSheet } from '../accounts/pocket-form-sheet';
 import { PlanGate } from '../plans/plan-gate';
-import { formatRate, formatUnits, INSTRUMENT_TONES, TONE_BG } from './investment-format';
+import {
+  formatRate,
+  formatUnits,
+  INSTRUMENT_TONES,
+  TONE_BG,
+  unitsTimesPrice,
+} from './investment-format';
 import { InvestmentsStore } from './investments.store';
 import { INVESTMENTS_TEXTS } from './investments.texts';
 
@@ -257,13 +263,15 @@ export class InvestmentsPage {
     }
     const pricing = pocket.pricing;
     if (pricing.mode === 'MARKET' && pricing.listing) {
-      // "150 cuotapartes · Precio al 24/11" (with the warning when it could not be refreshed).
-      const units = pricing.units
-        ? this.t.units.count(
-            formatUnits(pricing.units),
-            this.t.units.countNames[pricing.listing.type] || pricing.listing.symbol,
-          )
-        : pricing.listing.symbol;
+      // "60 CEDEARs × $ 21.420 · Precio al 24/11" (with the warning when it was not refreshed).
+      const units =
+        unitsTimesPrice(pricing, pocket.currency, this.hideAmounts.hidden()) ??
+        (pricing.units
+          ? this.t.units.count(
+              formatUnits(pricing.units),
+              this.t.units.countNames[pricing.listing.type] || pricing.listing.symbol,
+            )
+          : pricing.listing.symbol);
       const date = pricing.priceDate ? formatDate(parseLocalDate(pricing.priceDate)) : null;
       const price = date
         ? pricing.stale

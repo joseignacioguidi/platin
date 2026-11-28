@@ -58,6 +58,8 @@ export const transferMovementSchema = z.object({
   toPocket: pocketRefSchema.nullable(),
   /** Set for transfers between pockets: "Apartaste", "Invertiste", "Rescataste"... */
   intent: transferIntentSchema.nullable(),
+  /** A coupon or amortization of a bond or an ON (INV-14): "Cobraste USD 10 de renta de AL30D". */
+  payout: z.boolean(),
   /** Set when the transfer pays a card statement (TAR-08). */
   statement: z
     .object({ id: uuidSchema, cardId: uuidSchema, cardName: z.string(), period: z.string() })

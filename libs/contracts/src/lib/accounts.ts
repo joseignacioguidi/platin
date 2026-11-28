@@ -5,7 +5,9 @@ import {
   currencyAmountSchema,
   currencySchema,
   localDateSchema,
+  amountSchema,
   nonNegativeAmountSchema,
+  positiveUnitsSchema,
   rateSchema,
   signedAmountSchema,
   uuidSchema,
@@ -31,6 +33,8 @@ export const instrumentSchema = z.enum([
   InstrumentType.MUTUAL_FUND,
   InstrumentType.TERM_DEPOSIT,
   InstrumentType.CRYPTO,
+  InstrumentType.BOND,
+  InstrumentType.CORPORATE_BOND,
   InstrumentType.OTHER,
 ]);
 
@@ -60,12 +64,30 @@ export const createPocketRequestSchema = z
     currency: currencySchema,
     /** Required for investment pockets, absent otherwise. */
     instrument: instrumentSchema.nullable().default(null),
-    initialBalance: nonNegativeAmountSchema.default('0'),
+    /** Today's balance ("0" when absent). Not with holding: the API calculates it (INV-16). */
+    initialBalance: nonNegativeAmountSchema.optional(),
     includeInNetWorth: z.boolean().default(true),
+    /**
+     * INV-16: a new investment linked to an instrument. The API creates it, links it and values
+     * it at market in one transaction: the initial balance is what was paid (today's value
+     * without it) and the difference is today's automatic valuation.
+     */
+    holding: z
+      .object({
+        instrumentId: uuidSchema,
+        units: positiveUnitsSchema,
+        /** "Cuánto pagaste": required when the instrument has no price yet (COST_REQUIRED). */
+        cost: amountSchema.optional(),
+      })
+      .optional(),
   })
   .refine((p) => (p.kind === 'INVESTMENT') === (p.instrument !== null), {
     message: 'Elegí el instrumento de la inversión',
     path: ['instrument'],
+  })
+  .refine((p) => !p.holding || p.kind === 'INVESTMENT', {
+    message: 'Solo una inversión se vincula a un instrumento',
+    path: ['holding'],
   });
 
 export const updatePocketRequestSchema = z

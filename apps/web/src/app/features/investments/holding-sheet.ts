@@ -38,6 +38,7 @@ export class HoldingSheet {
     mode: 'AUTO',
     listing: this.pocket.pricing.listing,
     units: '',
+    cost: '',
   });
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);

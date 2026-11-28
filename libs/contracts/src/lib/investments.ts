@@ -6,8 +6,12 @@ import {
   currencySchema,
   localDateSchema,
   nonNegativeAmountSchema,
+  positiveUnitsSchema,
+  unitsSchema,
   uuidSchema,
 } from './common';
+
+export { positiveUnitsSchema, unitsSchema };
 
 export const valuationSchema = z.object({
   id: uuidSchema,
@@ -148,25 +152,20 @@ export type Listing = z.infer<typeof listingSchema>;
 export type Pricing = z.infer<typeof pricingSchema>;
 export type PricingMode = z.infer<typeof pricingModeSchema>;
 
-/** Units (CEDEARs, shares, fund units, coins): up to 16 digits and 8 decimals. */
-export const unitsSchema = z
-  .string()
-  .regex(/^\d{1,16}(\.\d{1,8})?$/, 'Ingresá una cantidad válida');
-
-/** Positive units: what a transfer or a correction moves. */
-export const positiveUnitsSchema = unitsSchema.refine(
-  (value) => /[1-9]/.test(value),
-  'La cantidad tiene que ser mayor a cero',
-);
-
 /** INV-07: GET /instruments?type=&q= searches the shared catalog. */
 export const instrumentsQuerySchema = z.object({
   type: instrumentSchema,
   q: z.string().trim().max(60).default(''),
 });
 
+/** INV-15: a search result with its last stored price (null if it never had one). */
+export const instrumentResultSchema = listingSchema.extend({
+  price: z.string().nullable(),
+  priceDate: z.string().nullable(),
+});
+
 export const instrumentsResponseSchema = z.object({
-  items: z.array(listingSchema),
+  items: z.array(instrumentResultSchema),
   /** False when no price source covers the type: it can only go by hand. */
   priced: z.boolean(),
 });
@@ -203,6 +202,7 @@ export const holdingAdjustmentsResponseSchema = z.object({
 
 export type InstrumentsQuery = z.infer<typeof instrumentsQuerySchema>;
 export type InstrumentsResponse = z.infer<typeof instrumentsResponseSchema>;
+export type InstrumentResult = z.infer<typeof instrumentResultSchema>;
 export type HoldingRequest = z.infer<typeof holdingRequestSchema>;
 export type HoldingAdjustmentRequest = z.infer<typeof holdingAdjustmentRequestSchema>;
 export type HoldingAdjustment = z.infer<typeof holdingAdjustmentSchema>;

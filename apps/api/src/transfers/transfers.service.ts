@@ -40,6 +40,7 @@ export function toTransferDto(
     date: date(row.date),
     description: row.description,
     units: row.units ? row.units.toFixed(UNITS_DECIMALS) : null,
+    payout: row.payout,
   };
 }
 
@@ -72,7 +73,9 @@ export class TransfersService {
       );
     }
     const amountIn = this.amountIn(from, to, request);
-    const units = await this.units(from.id, to.id, request);
+    const payout = request.payout ?? false;
+    if (payout) await this.assertPayout(from, to);
+    const units = payout ? null : await this.units(from.id, to.id, request);
 
     const row = await this.prisma.transfer.create({
       data: {
@@ -85,6 +88,7 @@ export class TransfersService {
         date: toDbDate(request.date),
         description: request.description || null,
         units,
+        payout,
       },
     });
     return toTransferDto(row, from.currency, transferIntent(from.kind, to.kind));
@@ -153,6 +157,26 @@ export class TransfersService {
       });
     }
     return units;
+  }
+
+  /**
+   * INV-14: a coupon or an amortization goes from a bond or an ON linked to an instrument to an
+   * account balance (a REDEEM), without units: the face value stays and the price drops by itself.
+   */
+  private async assertPayout(from: Pocket, to: Pocket): Promise<void> {
+    const holding = await this.prisma.pocketHolding.findUnique({
+      where: { pocketId: from.id },
+      include: { instrument: { select: { type: true } } },
+    });
+    const fixedIncome =
+      holding?.instrument.type === 'BOND' || holding?.instrument.type === 'CORPORATE_BOND';
+    if (!fixedIncome || transferIntent(from.kind, to.kind) !== TransferIntent.REDEEM) {
+      throw new AppException(
+        'PAYOUT_NOT_ALLOWED',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'Only a bond or an ON linked to an instrument pays out to an account balance',
+      );
+    }
   }
 
   private amountIn(from: Pocket, to: Pocket, request: CreateTransferRequest): Money {

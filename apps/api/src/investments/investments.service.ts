@@ -20,7 +20,6 @@ import {
   maxDate,
   Money,
   parseLocalDate,
-  RatesInput,
   valuationOverdue,
   valueIn,
   yieldFromValuation,
@@ -33,7 +32,6 @@ import {
   WITH_ACCOUNT,
 } from '../accounts/pockets.service';
 import { AppException } from '../common/app-exception';
-import { freezeBase } from '../common/base-conversion';
 import { ClockService } from '../common/clock.service';
 import { baseCurrency, date, money, toDbDate } from '../common/serialize';
 import { Prisma } from '../generated/prisma/client';
@@ -42,6 +40,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RatesService } from '../rates/rates.service';
 import { UserRates } from '../rates/user-rates.service';
 import { InvestmentPricingService, PricingData } from './investment-pricing.service';
+import { insertValuation, PreparedValuation } from './valuation-writer';
 
 const VALUATION_INCLUDE = { transaction: { select: { amount: true } } } as const;
 type ValuationRow = Prisma.PocketValuationGetPayload<{ include: typeof VALUATION_INCLUDE }>;
@@ -56,6 +55,22 @@ function toValuationDto(row: ValuationRow): Valuation {
     yield: row.transaction ? money(row.transaction.amount) : '0.00',
     transactionId: row.transactionId,
   };
+}
+
+/** One linked investment as the reconciliation script reports it. */
+export interface ReconcileItem {
+  userId: string;
+  pocketId: string;
+  account: string;
+  name: string;
+  symbol: string | null;
+  currency: Currency;
+  balance: string;
+  value: string;
+  /** value − balance: the yield the valuation records. */
+  difference: string;
+  /** VALUE: gets (or would get) today's valuation; the rest are left as they are. */
+  action: 'VALUE' | 'OK' | 'NO_PRICE' | 'VALUED_TODAY';
 }
 
 const isUniqueViolation = (error: unknown): boolean =>
@@ -275,6 +290,20 @@ export class InvestmentsService {
       const day = parseLocalDate(item.date);
       const pocket = await this.pockets.getActive(userId, item.pocketId);
       if (pocket.kind !== 'INVESTMENT') throw this.notAnInvestment();
+      // INV-16: a linked investment or a term deposit is worth what its price or terms say.
+      const automatic = await this.prisma.pocket.count({
+        where: {
+          id: pocket.id,
+          OR: [{ holding: { isNot: null } }, { termDeposit: { isNot: null } }],
+        },
+      });
+      if (automatic > 0) {
+        throw new AppException(
+          'VALUATION_AUTOMATIC',
+          HttpStatus.CONFLICT,
+          'A linked investment or a term deposit is valued automatically',
+        );
+      }
       if (compareDates(day, today) > 0) {
         throw new AppException(
           'VALUATION_IN_FUTURE',
@@ -358,6 +387,59 @@ export class InvestmentsService {
     }
   }
 
+  /**
+   * INV-16, one-off (scripts/reconcile-linked-investments.mjs): every active linked investment
+   * whose balance today does not match its market value gets an automatic valuation dated today,
+   * with the same logic as GET /investments and the month-end valuation. What was invested stays
+   * as it was loaded. With dryRun nothing is written.
+   */
+  async reconcileLinked(dryRun: boolean): Promise<ReconcileItem[]> {
+    const today = this.clock.today();
+    const rows = await this.prisma.pocket.findMany({
+      where: {
+        kind: 'INVESTMENT',
+        archivedAt: null,
+        account: { archivedAt: null },
+        holding: { isNot: null },
+      },
+      include: {
+        ...WITH_ACCOUNT,
+        valuations: { select: { date: true }, orderBy: { date: 'desc' }, take: 1 },
+      },
+      orderBy: [{ userId: 'asc' }, { accountId: 'asc' }, { sortOrder: 'asc' }],
+    });
+    const items: ReconcileItem[] = [];
+    for (const row of rows) {
+      const investment = await this.pocket(row.userId, row.id);
+      const balance = Money.of(investment.balance, row.currency);
+      const value = Money.of(investment.pricing.marketValue, row.currency);
+      const last = row.valuations[0];
+      const action: ReconcileItem['action'] = !investment.pricing.price
+        ? 'NO_PRICE'
+        : balance.equals(value)
+          ? 'OK'
+          : last && compareDates(date(last.date), today) >= 0
+            ? 'VALUED_TODAY'
+            : 'VALUE';
+      if (action === 'VALUE' && !dryRun) {
+        await this.writeValuations(row.userId, [{ pocket: row, day: today, value }], 'AUTO');
+      }
+      items.push({
+        userId: row.userId,
+        pocketId: row.id,
+        account: row.account.name,
+        name: row.name,
+        symbol: investment.pricing.listing?.symbol ?? null,
+        currency: row.currency,
+        balance: balance.toString(),
+        value: value.toString(),
+        difference: value.subtract(balance).toString(),
+        action,
+      });
+    }
+    return items;
+  }
+
   /** Records valuations and their yields in one transaction. Returns their ids in order. */
   private async writeValuations(
     userId: string,
@@ -369,61 +451,32 @@ export class InvestmentsService {
       where: { userId_systemKey: { userId, systemKey: 'YIELD' } },
       select: { id: true },
     });
-    const prepared: {
-      pocket: PocketWithAccount;
-      day: LocalDate;
-      value: Money;
-      difference: Money;
-      rate: RatesInput | undefined;
-    }[] = [];
+    const prepared: PreparedValuation[] = [];
     for (const { pocket, day, value } of items) {
-      const difference = yieldFromValuation(
-        await this.balances.balance(userId, pocket, day),
-        value,
-      );
-      const rate =
-        pocket.currency === user.baseCurrency || difference.isZero()
-          ? undefined
-          : await this.userRates.tableFor(userId, day);
-      prepared.push({ pocket, day, value, difference, rate });
+      prepared.push(await this.prepareValuation(userId, user.baseCurrency, pocket, day, value));
     }
-
+    const context = { userId, baseCurrency: user.baseCurrency, yieldCategoryId: category.id };
     return this.prisma.$transaction(async (tx) => {
       const created: string[] = [];
-      for (const { pocket, day, value, difference, rate } of prepared) {
-        let transactionId: string | null = null;
-        if (!difference.isZero()) {
-          const frozen = freezeBase(difference, user.baseCurrency, rate);
-          const movement = await tx.transaction.create({
-            data: {
-              userId,
-              pocketId: pocket.id,
-              categoryId: category.id,
-              type: 'YIELD',
-              origin: 'VALUATION',
-              status: 'CONFIRMED',
-              amount: difference.toString(),
-              currency: pocket.currency,
-              rateToBase: frozen.rateToBase,
-              baseAmount: frozen.baseAmount,
-              date: toDbDate(day),
-            },
-          });
-          transactionId = movement.id;
-        }
-        const valuation = await tx.pocketValuation.create({
-          data: {
-            pocketId: pocket.id,
-            date: toDbDate(day),
-            value: value.toString(),
-            transactionId,
-            source,
-          },
-        });
-        created.push(valuation.id);
-      }
+      for (const item of prepared) created.push(await insertValuation(tx, context, item, source));
       return created;
     });
+  }
+
+  /** The yield a valuation would record: value − balance at its date, with the day's rates. */
+  async prepareValuation(
+    userId: string,
+    baseCurrency: Currency,
+    pocket: PocketWithAccount,
+    day: LocalDate,
+    value: Money,
+  ): Promise<PreparedValuation> {
+    const difference = yieldFromValuation(await this.balances.balance(userId, pocket, day), value);
+    const rate =
+      pocket.currency === baseCurrency || difference.isZero()
+        ? undefined
+        : await this.userRates.tableFor(userId, day);
+    return { pocketId: pocket.id, currency: pocket.currency, day, value, difference, rate };
   }
 
   /**

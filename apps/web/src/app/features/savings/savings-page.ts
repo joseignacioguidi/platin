@@ -58,6 +58,7 @@ const DOT_CLASSES: Record<PlStackTone, string> = {
   pending: 'bg-pending',
   expense: 'bg-expense',
   muted: 'bg-muted',
+  ink: 'bg-ink',
 };
 
 const PACE_CLASS = {

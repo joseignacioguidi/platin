@@ -31,9 +31,10 @@ describe('linked investments (FCI)', () => {
     ].join(',')}]`;
 
   const api = () => as(ctx.app, user);
-  const setToday = (day: string) => {
+  const setToday = (day: string, now = `${day}T15:00:00Z`) => {
     today = day;
     vi.spyOn(ctx.app.get(ClockService), 'today').mockReturnValue(parseLocalDate(day));
+    vi.spyOn(ctx.app.get(ClockService), 'now').mockReturnValue(new Date(now));
   };
   const search = async (q: string): Promise<Listing[]> =>
     (await api().get('/api/v1/instruments').query({ type: 'MUTUAL_FUND', q }).expect(200)).body
@@ -130,6 +131,13 @@ describe('linked investments (FCI)', () => {
     const overview = (await api().get('/api/v1/investments').expect(200)).body;
     expect(overview.totals[0].value).toBe('3092327.85');
     expect(overview.overdue).toBe(false);
+    // INV-16: linking values it at market today, so its balance is its value.
+    expect(await balanceOf(ctx.app, user, fund.id)).toBe('3092327.85');
+    const valuations = (await api().get(`/api/v1/pockets/${fund.id}/valuations`).expect(200)).body
+      .items;
+    expect(valuations).toMatchObject([
+      { date: '2026-11-25', value: '3092327.85', source: 'AUTO', yield: '3092327.85' },
+    ]);
   });
 
   it('a fund in dollars does not link to a peso pocket; nor a fund to a CEDEAR pocket', async () => {
@@ -222,8 +230,9 @@ describe('linked investments (FCI)', () => {
     expect(added.body).toMatchObject({ units: '0.50000000', direction: 'IN' });
     expect((await pocketOf(fund.id)).pricing.units).toBe('150.50000000');
     expect(await balanceOf(ctx.app, user, fund.id)).toBe(before);
+    // Only the market valuation of the link (INV-16): the correction moves no money.
     const movements = (await api().get(`/api/v1/movements?pocketId=${fund.id}`).expect(200)).body;
-    expect(movements.items).toHaveLength(0);
+    expect(movements.items.map((m: { type: string }) => m.type)).toEqual(['YIELD']);
 
     const tooMuch = await api()
       .post(`/api/v1/pockets/${fund.id}/holding/adjustments`)
@@ -241,8 +250,7 @@ describe('linked investments (FCI)', () => {
   it('with ArgentinaDatos down it shows the last stored price with its date', async () => {
     await link(fund, (await classA()).id, '150').expect(200);
     sourceDown = true;
-    // The next day the stored price is old: it is asked again and the source fails.
-    vi.spyOn(ctx.app.get(ClockService), 'now').mockReturnValue(new Date('2026-11-27T15:00:00Z'));
+    // Two days later the stored price is old: it is asked again and the source fails.
     setToday('2026-11-27');
     const pricing = (await pocketOf(fund.id)).pricing;
     expect(pricing).toMatchObject({

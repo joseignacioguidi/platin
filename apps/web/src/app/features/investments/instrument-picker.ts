@@ -11,10 +11,11 @@ import {
   signal,
 } from '@angular/core';
 import { LucideCheck, LucideSearch } from '@lucide/angular';
-import type { Instrument, InstrumentsResponse, Listing } from '@platin/contracts';
-import type { Currency } from '@platin/domain';
-import { PL_CURRENCY_NAMES } from '@platin/web-ui';
+import type { Instrument, InstrumentResult, InstrumentsResponse, Listing } from '@platin/contracts';
+import { Currency, parseLocalDate } from '@platin/domain';
+import { HideAmounts, PL_CURRENCY_NAMES } from '@platin/web-ui';
 import { API } from '../../core/api';
+import { dayMonth, priceText } from './investment-format';
 import { INVESTMENTS_TEXTS } from './investments.texts';
 
 const DEBOUNCE_MS = 300;
@@ -37,6 +38,9 @@ const DEBOUNCE_MS = 300;
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="truncate font-semibold">{{ chosen.symbol }}</span>
           <span class="truncate text-sm text-muted">{{ chosen.name }} · {{ chosen.currency }}</span>
+          @if (priceOf(chosen); as price) {
+            <span class="font-amount truncate text-sm">{{ price }}</span>
+          }
         </span>
         <button
           type="button"
@@ -90,8 +94,12 @@ const DEBOUNCE_MS = 300;
                     {{ item.name }} · {{ t.otherCurrency(currencyNames[item.currency]) }}
                   }
                 </span>
+                <!-- INV-15: its last price with the date, from the catalog download. -->
+                <span class="font-amount truncate text-sm">{{ priceOf(item) ?? t.noPrice }}</span>
               </span>
-              <span class="font-amount shrink-0 text-sm text-muted">{{ item.currency }}</span>
+              <span class="font-amount shrink-0 self-start pt-0.5 text-sm text-muted">{{
+                item.currency
+              }}</span>
             </button>
           </li>
         } @empty {
@@ -110,7 +118,8 @@ export class InstrumentPicker {
   readonly type = input.required<Instrument>();
   /** The investment's currency: only instruments in it can be linked. */
   readonly currency = input.required<Currency>();
-  readonly selected = model<Listing | null>(null);
+  readonly selected = model<InstrumentResult | Listing | null>(null);
+  private readonly hideAmounts = inject(HideAmounts);
 
   protected readonly query = signal('');
   private readonly debounced = signal('');
@@ -136,6 +145,16 @@ export class InstrumentPicker {
       this.query.set('');
       this.debounced.set('');
     });
+  }
+
+  /** "$ 20.615,52 al 24/11" or "USD 49,61 c/100 al 25/11"; null without a price. */
+  protected priceOf(item: InstrumentResult | Listing): string | null {
+    if (!('price' in item) || !item.price || !item.priceDate) return null;
+    const date = dayMonth(parseLocalDate(item.priceDate));
+    return this.t.priceAt(
+      priceText(item.price, item.currency, item.type, this.hideAmounts.hidden()),
+      date,
+    );
   }
 
   protected setQuery(event: Event): void {

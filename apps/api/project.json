@@ -3,18 +3,13 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/api/src",
   "projectType": "application",
-  "tags": [
-    "scope:api",
-    "type:app"
-  ],
+  "tags": ["scope:api", "type:app"],
   "targets": {
     "serve": {
       "continuous": true,
       "executor": "@nx/js:node",
       "defaultConfiguration": "development",
-      "dependsOn": [
-        "build"
-      ],
+      "dependsOn": ["build"],
       "readyWhen": {
         "signal": true
       },
@@ -38,12 +33,8 @@
         "cwd": "apps/api"
       },
       "cache": true,
-      "inputs": [
-        "{projectRoot}/prisma/schema.prisma"
-      ],
-      "outputs": [
-        "{projectRoot}/src/generated/prisma"
-      ]
+      "inputs": ["{projectRoot}/prisma/schema.prisma"],
+      "outputs": ["{projectRoot}/src/generated/prisma"]
     },
     "prisma-migrate": {
       "executor": "nx:run-commands",
@@ -56,6 +47,14 @@
       "executor": "nx:run-commands",
       "options": {
         "command": "node scripts/telegram-setup.mjs",
+        "cwd": "apps/api"
+      }
+    },
+    "reconcile-investments": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node --env-file-if-exists=../../.env scripts/reconcile-linked-investments.mjs",
         "cwd": "apps/api"
       }
     },
@@ -75,38 +74,23 @@
     },
     "typecheck": {
       "executor": "nx:run-commands",
-      "dependsOn": [
-        "prisma-generate"
-      ],
+      "dependsOn": ["prisma-generate"],
       "cache": true,
-      "inputs": [
-        "default",
-        "^default"
-      ],
+      "inputs": ["default", "^default"],
       "options": {
-        "commands": [
-          "tsc -p tsconfig.app.json --noEmit",
-          "tsc -p tsconfig.spec.json --noEmit"
-        ],
+        "commands": ["tsc -p tsconfig.app.json --noEmit", "tsc -p tsconfig.spec.json --noEmit"],
         "cwd": "apps/api",
         "parallel": false
       }
     },
     "build": {
-      "dependsOn": [
-        "prisma-generate",
-        "^build"
-      ]
+      "dependsOn": ["prisma-generate", "^build"]
     },
     "test": {
-      "dependsOn": [
-        "prisma-generate"
-      ]
+      "dependsOn": ["prisma-generate"]
     },
     "lint": {
-      "dependsOn": [
-        "prisma-generate"
-      ]
+      "dependsOn": ["prisma-generate"]
     }
   }
 }

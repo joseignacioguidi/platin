@@ -91,6 +91,8 @@ export const InstrumentType = {
   MUTUAL_FUND: 'MUTUAL_FUND',
   TERM_DEPOSIT: 'TERM_DEPOSIT',
   CRYPTO: 'CRYPTO',
+  BOND: 'BOND',
+  CORPORATE_BOND: 'CORPORATE_BOND',
   OTHER: 'OTHER',
 } as const;
 export type InstrumentType = (typeof InstrumentType)[keyof typeof InstrumentType];

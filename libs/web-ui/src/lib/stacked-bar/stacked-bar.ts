@@ -3,7 +3,7 @@ import { Currency, Decimal, toDecimal } from '@platin/domain';
 import { PlChartPoint } from '../chart-tooltip/chart-tooltip';
 
 export type PlStackTone =
-  'expense' | 'card' | 'brand' | 'pending' | 'transfer' | 'savings' | 'muted';
+  'expense' | 'card' | 'brand' | 'pending' | 'transfer' | 'savings' | 'muted' | 'ink';
 
 export interface PlStackSegment {
   label: string;
@@ -21,6 +21,7 @@ export const PL_STACK_TONE_BG: Record<PlStackTone, string> = {
   transfer: 'bg-transfer',
   savings: 'bg-savings',
   muted: 'bg-muted',
+  ink: 'bg-ink',
 };
 
 /** Display only: a share of the total as a percentage with one decimal. */

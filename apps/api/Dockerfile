@@ -21,6 +21,8 @@ RUN pnpm install --prod --frozen-lockfile && pnpm store prune
 COPY --from=build /repo/dist/apps/api/main.js ./
 COPY apps/api/prisma ./prisma
 COPY apps/api/prisma.config.ts apps/api/docker-entrypoint.sh ./
+# One-off maintenance scripts that run main.js in task mode (ADR 0042).
+COPY apps/api/scripts/reconcile-linked-investments.mjs ./scripts/
 RUN chmod +x docker-entrypoint.sh && chown -R node:node /app
 USER node
 EXPOSE 3000

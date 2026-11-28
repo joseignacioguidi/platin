@@ -111,6 +111,7 @@ export function fundsCatalog(
       type: 'MUTUAL_FUND' as const,
       currency: fundCurrency(row.name),
       category,
+      price: { date: row.date, price: row.vcp },
     }));
 }
 

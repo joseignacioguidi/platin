@@ -6,15 +6,25 @@ import type {
   HoldingRequest,
   InvestmentPocket,
 } from '@platin/contracts';
-import { Decimal, UNITS_DECIMALS } from '@platin/domain';
+import {
+  compareDates,
+  Decimal,
+  holdingUnits,
+  marketValue,
+  priceBase,
+  UNITS_DECIMALS,
+} from '@platin/domain';
 import { PocketsService, PocketWithAccount } from '../accounts/pockets.service';
 import { AppException } from '../common/app-exception';
 import { ClockService } from '../common/clock.service';
 import { date, toDbDate } from '../common/serialize';
 import type { HoldingAdjustment as AdjustmentRow } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertUnitsNotNegative } from './holding-units';
+import { PricesService } from '../prices/prices.service';
+import { assertLinkable } from './holding-rules';
+import { assertUnitsNotNegative, unitChanges } from './holding-units';
 import { InvestmentsService } from './investments.service';
+import { insertValuation, PreparedValuation, yieldCategoryId } from './valuation-writer';
 
 const units = (value: string) => new Decimal(value).toFixed(UNITS_DECIMALS);
 
@@ -40,34 +50,42 @@ export class HoldingsService {
     private readonly pockets: PocketsService,
     private readonly investments: InvestmentsService,
     private readonly clock: ClockService,
+    private readonly prices: PricesService,
   ) {}
 
-  /** Links (or relinks) the pocket to an instrument with the units it already had. */
+  /**
+   * Links (or relinks) the pocket to an instrument with the units it already had. INV-16: in the
+   * same transaction it is valued at market today (units × last stored price), unless it already
+   * has a valuation today or later, or the instrument has no price yet.
+   */
   async link(userId: string, pocketId: string, request: HoldingRequest): Promise<InvestmentPocket> {
     const pocket = await this.investmentPocket(userId, pocketId);
     const instrument = await this.prisma.instrument.findUnique({
       where: { id: request.instrumentId },
     });
     const current = await this.prisma.pocketHolding.findUnique({ where: { pocketId } });
-    // An inactive instrument can only stay linked where it already was.
-    if (!instrument || (!instrument.active && current?.instrumentId !== instrument.id)) {
-      throw AppException.notFound('Instrument not found');
-    }
-    if (pocket.instrument !== instrument.type) {
-      throw new AppException(
-        'INSTRUMENT_TYPE_MISMATCH',
-        HttpStatus.UNPROCESSABLE_ENTITY,
-        'The instrument is not of the investment type',
-      );
-    }
-    if (pocket.currency !== instrument.currency) {
-      throw new AppException(
-        'INSTRUMENT_CURRENCY_MISMATCH',
-        HttpStatus.UNPROCESSABLE_ENTITY,
-        'The instrument is in another currency than the investment',
-      );
-    }
+    assertLinkable(pocket, instrument, current?.instrumentId);
     const initialUnits = units(request.initialUnits);
+    const today = this.clock.today();
+    const price = (await this.prices.stored([instrument.id])).get(instrument.id);
+    const latest = await this.prisma.pocketValuation.findFirst({
+      where: { pocketId },
+      orderBy: { date: 'desc' },
+    });
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    let valuation: PreparedValuation | null = null;
+    if (price && (!latest || compareDates(date(latest.date), today) < 0)) {
+      const held = holdingUnits(initialUnits, await unitChanges(this.prisma, pocketId), today);
+      const value = marketValue(held, price.price, pocket.currency, priceBase(instrument.type));
+      valuation = await this.investments.prepareValuation(
+        userId,
+        user.baseCurrency,
+        pocket,
+        today,
+        value,
+      );
+    }
+    const categoryId = await yieldCategoryId(this.prisma, userId);
     await this.prisma.$transaction(async (tx) => {
       // A pocket is either linked or a term deposit, never both.
       await tx.termDeposit.deleteMany({ where: { pocketId } });
@@ -77,6 +95,14 @@ export class HoldingsService {
         create: { pocketId, instrumentId: instrument.id, initialUnits },
         update: { instrumentId: instrument.id, initialUnits },
       });
+      if (valuation) {
+        await insertValuation(
+          tx,
+          { userId, baseCurrency: user.baseCurrency, yieldCategoryId: categoryId },
+          valuation,
+          'AUTO',
+        );
+      }
     });
     return this.investments.pocket(userId, pocketId);
   }

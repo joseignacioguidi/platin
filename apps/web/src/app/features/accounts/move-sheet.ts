@@ -25,6 +25,11 @@ export interface MoveSheetData {
   reserve: Pocket;
   /** IN: "Ingresar desde una cuenta"; OUT: "Retirar" to an account. */
   direction: 'IN' | 'OUT';
+  /**
+   * INV-14: "Cobro de renta o amortización" of a bond or an ON (direction OUT): the money goes to
+   * an account and the face value stays, so it asks no units.
+   */
+  payout?: boolean;
 }
 
 /**
@@ -37,7 +42,10 @@ export interface MoveSheetData {
   imports: [PlSheet, PlButton, PlAccountSelect, PlDateField, FormField, UnitsField],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <pl-sheet [heading]="t.titles[data.direction](data.reserve.name)">
+    <pl-sheet [heading]="heading">
+      @if (data.payout) {
+        <p class="text-sm text-muted">{{ payoutTexts.hint }}</p>
+      }
       @if (store.pockets().length === 0) {
         <p class="rounded-2xl bg-pending-soft px-4 py-3 text-[15px] text-pending-ink">
           {{ t.noAccount }}
@@ -106,7 +114,7 @@ export interface MoveSheetData {
           <p class="rounded-2xl bg-expense-soft px-4 py-3 text-sm" role="alert">{{ error() }}</p>
         }
         <button plButton size="lg" type="button" [disabled]="saving()" (click)="save()">
-          {{ t.save[data.direction] }}
+          {{ data.payout ? payoutTexts.save : t.save[data.direction] }}
         </button>
       }
     </pl-sheet>
@@ -116,6 +124,10 @@ export class MoveSheet {
   protected readonly t = ACCOUNTS_TEXTS.move;
   protected readonly input = INPUT_CLASS;
   protected readonly data = inject<MoveSheetData>(DIALOG_DATA);
+  protected readonly payoutTexts = INVESTMENTS_TEXTS.payout;
+  protected readonly heading = this.data.payout
+    ? this.payoutTexts.title(this.data.reserve.name)
+    : this.t.titles[this.data.direction](this.data.reserve.name);
   protected readonly today = inject(Today);
   protected readonly store = inject(AccountsStore);
   private readonly transactions = inject(TransactionsStore);
@@ -128,9 +140,9 @@ export class MoveSheet {
   protected readonly received = signal('');
   protected readonly date = signal<LocalDate>(this.today.date());
   protected readonly units = signal('');
-  /** The reserve's price when it is an investment linked to an instrument. */
+  /** The reserve's price when it is an investment linked to an instrument (not for a payout). */
   protected readonly pricing = computed(() =>
-    this.data.reserve.kind === 'INVESTMENT'
+    this.data.reserve.kind === 'INVESTMENT' && !this.data.payout
       ? this.investments.marketPricing(this.data.reserve.id)
       : null,
   );
@@ -193,6 +205,7 @@ export class MoveSheet {
         amountIn,
         date: this.date(),
         units,
+        ...(this.data.payout ? { payout: true } : {}),
       });
       this.ref.close(true);
     } catch (error) {

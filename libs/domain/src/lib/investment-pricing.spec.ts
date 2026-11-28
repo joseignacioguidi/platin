@@ -2,7 +2,9 @@ import {
   autoValuationsDue,
   firstNegativeHolding,
   holdingUnits,
+  linkedStart,
   marketValue,
+  priceBase,
   termDepositMatured,
   termDepositPosition,
   termDepositValue,
@@ -10,6 +12,7 @@ import {
   unitsForAmount,
 } from './investment-pricing';
 import { yieldFromValuation } from './investments';
+import { InstrumentType } from './enums';
 import { ars, d, usd } from './test-helpers';
 
 describe('marketValue and unitsForAmount (rule "Inversiones con precio automático")', () => {
@@ -171,5 +174,56 @@ describe('autoValuationsDue (INV-11)', () => {
         d('2027-01-14'),
       ),
     ).toEqual([{ pocketId: 'a', date: '2026-12-31' }]);
+  });
+});
+
+describe('bonds and ONs (INV-13, rule "Inversiones con precio automático")', () => {
+  it('bonds and ONs are quoted per 100 of face value; the rest per unit', () => {
+    expect(priceBase(InstrumentType.BOND)).toBe('100');
+    expect(priceBase(InstrumentType.CORPORATE_BOND)).toBe('100');
+    expect(priceBase(InstrumentType.CEDEAR)).toBe('1');
+    expect(priceBase(InstrumentType.MUTUAL_FUND)).toBe('1');
+    expect(priceBase(null)).toBe('1');
+  });
+
+  it('example: 1.000 VN of AL30D at USD 49,61 are worth USD 496,10', () => {
+    expect(marketValue('1000', '49.61', 'USD', priceBase('BOND')).toString()).toBe('496.10');
+  });
+
+  it('example: a USD 10 coupon leaves the 1.000 VN as they were', () => {
+    // A payout is a transfer without units: it is not a units change.
+    expect(holdingUnits('1000', []).toFixed(0)).toBe('1000');
+  });
+
+  it('investing an amount in a bond proposes face value (amount × 100 ÷ price)', () => {
+    expect(unitsForAmount(usd('496.10'), '49.61', '100').toFixed(8)).toBe('1000.00000000');
+  });
+});
+
+describe('linkedStart (INV-16, rule "Alta de una inversión vinculada")', () => {
+  const value = marketValue('60', '21420', 'ARS');
+
+  it('example: 60 SPY at 21.420 are worth 1.285.200', () => {
+    expect(value.toString()).toBe('1285200.00');
+  });
+
+  it('example: paid 1.625.000 → invested 1.625.000 and a yield of −339.800 (−20,9 %) today', () => {
+    const start = linkedStart(value, ars('1625000'));
+    expect(start.initialBalance.toString()).toBe('1625000.00');
+    expect(start.todayYield?.toString()).toBe('-339800.00');
+    const rate = start.todayYield?.amount.dividedBy(start.initialBalance.amount).times(100);
+    expect(rate?.toDecimalPlaces(1).toFixed(1)).toBe('-20.9');
+  });
+
+  it('example: without what was paid → invested 1.285.200 and 0 % (no valuation)', () => {
+    expect(linkedStart(value, null)).toEqual({ initialBalance: value, todayYield: null });
+  });
+
+  it('without a price, what was paid is the balance until the first price arrives', () => {
+    expect(linkedStart(null, ars('1000'))).toEqual({
+      initialBalance: ars('1000'),
+      todayYield: null,
+    });
+    expect(() => linkedStart(null, null)).toThrow();
   });
 });

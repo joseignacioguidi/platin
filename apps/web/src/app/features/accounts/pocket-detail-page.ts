@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideChevronLeft } from '@lucide/angular';
-import type { Movement, Pocket } from '@platin/contracts';
+import type { InvestmentPocket, Movement, Pocket } from '@platin/contracts';
 import { Money } from '@platin/domain';
 import {
   formatPeriod,
@@ -35,6 +35,7 @@ import { RefreshBus, reloadOn } from '../../core/data/refresh-bus';
 import { errorMessage } from '../../core/errors';
 import { Today } from '../../core/today';
 import { InvestmentCard } from '../investments/investment-card';
+import { INVESTMENTS_TEXTS } from '../investments/investments.texts';
 import { ValuationHistory } from '../investments/valuation-history';
 import { PlanGate } from '../plans/plan-gate';
 import type { PlanGateKey } from '../plans/plan.store';
@@ -120,7 +121,17 @@ import { PocketFormData, PocketFormSheet } from './pocket-form-sheet';
         </div>
         @if (!pocket.archived) {
           <div class="flex flex-wrap gap-2">
-            <button plButton type="button" (click)="adjust()">{{ t.adjust }}</button>
+            @if (automatic()) {
+              <!-- INV-16: its value is calculated; money goes in with its units. -->
+              <button plButton type="button" (click)="investMore()">{{ inv.invest.more }}</button>
+            } @else {
+              <button plButton type="button" (click)="adjust()">{{ t.adjust }}</button>
+            }
+            @if (fixedIncome()) {
+              <button plButton="secondary" type="button" (click)="payout()">
+                {{ inv.payout.action }}
+              </button>
+            }
             @if (!isBalance()) {
               <button plButton="secondary" type="button" (click)="withdraw()">
                 {{ t.withdraw }}
@@ -156,7 +167,11 @@ import { PocketFormData, PocketFormSheet } from './pocket-form-sheet';
 
       @if (pocket.kind === 'INVESTMENT') {
         <pl-investment-card [pocketId]="pocket.id" [archived]="pocket.archived" />
-        <pl-valuation-history [pocketId]="pocket.id" [currency]="pocket.currency" />
+        <pl-valuation-history
+          [pocketId]="pocket.id"
+          [currency]="pocket.currency"
+          [automatic]="automatic()"
+        />
       }
 
       <h2 class="text-lg font-bold">{{ t.movements }}</h2>
@@ -208,6 +223,7 @@ export class PocketDetailPage {
 
   protected readonly texts = ACCOUNTS_TEXTS;
   protected readonly t = ACCOUNTS_TEXTS.pocket;
+  protected readonly inv = INVESTMENTS_TEXTS;
   protected readonly icons = PL_POCKET_ICONS;
   protected readonly list = inject(MovementsList);
   private readonly store = inject(AccountsStore);
@@ -221,6 +237,19 @@ export class PocketDetailPage {
   protected readonly resource = httpResource<Pocket>(() => `${API}/pockets/${this.id()}`);
   protected readonly pocket = computed(() => this.resource.value());
   protected readonly base = computed(() => this.auth.user()?.baseCurrency ?? 'ARS');
+  /** An investment's pricing: linked ones and term deposits are valued by themselves. */
+  private readonly investment = httpResource<InvestmentPocket>(() =>
+    this.pocket()?.kind === 'INVESTMENT' ? `${API}/pockets/${this.id()}/investment` : undefined,
+  );
+  protected readonly automatic = computed(() => {
+    const mode = this.investment.value()?.pricing.mode;
+    return !!mode && mode !== 'MANUAL';
+  });
+  /** INV-14: a linked bond or ON collects coupons and amortizations. */
+  protected readonly fixedIncome = computed(() => {
+    const type = this.investment.value()?.pricing.listing?.type;
+    return type === 'BOND' || type === 'CORPORATE_BOND';
+  });
   /** The account balance is archived only with its account (ACCOUNT_BALANCE_LOCKED). */
   protected readonly isBalance = computed(() => this.pocket()?.kind === 'AVAILABLE');
   protected readonly title = computed(() => {
@@ -269,7 +298,32 @@ export class PocketDetailPage {
 
   constructor() {
     effect(() => void this.list.load({ pocketId: this.id() }));
-    reloadOn(this.bus, ['accounts'], () => this.resource.reload());
+    reloadOn(this.bus, ['accounts'], () => {
+      this.resource.reload();
+      this.investment.reload();
+    });
+  }
+
+  /** INV-09 / INV-16: money in with its units. */
+  protected investMore(): void {
+    const pocket = this.pocket();
+    if (pocket) {
+      this.sheet.open(MoveSheet, {
+        data: { reserve: pocket, direction: 'IN' } satisfies MoveSheetData,
+        ariaLabel: this.texts.move.titles.IN(pocket.name),
+      });
+    }
+  }
+
+  /** INV-14: "Cobro de renta o amortización". */
+  protected payout(): void {
+    const pocket = this.pocket();
+    if (pocket) {
+      this.sheet.open(MoveSheet, {
+        data: { reserve: pocket, direction: 'OUT', payout: true } satisfies MoveSheetData,
+        ariaLabel: this.inv.payout.title(pocket.name),
+      });
+    }
   }
 
   /** Restoring a pocket makes it count again (PLN-05); an investment one needs the feature. */

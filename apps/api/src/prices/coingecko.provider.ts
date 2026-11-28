@@ -14,12 +14,13 @@ const HOUR_MS = 60 * 60_000;
 /** The catalog: the first coins by market capitalization. */
 const CATALOG_SIZE = 250;
 
-/** GET /coins/markets: the catalog, always in dollars. */
-export function parseMarkets(body: string): CatalogItem[] {
-  return parseQuotedArray(body, [], 'CoinGecko').flatMap((item) => {
+/** GET /coins/markets: the catalog, always in dollars, with today's price (INV-15). */
+export function parseMarkets(body: string, day?: LocalDate): CatalogItem[] {
+  return parseQuotedArray(body, ['current_price'], 'CoinGecko').flatMap((item) => {
     const id = item['id'];
     const symbol = item['symbol'];
     const name = item['name'];
+    const price = item['current_price'];
     return typeof id === 'string' && typeof symbol === 'string' && typeof name === 'string'
       ? [
           {
@@ -28,6 +29,9 @@ export function parseMarkets(body: string): CatalogItem[] {
             name,
             type: 'CRYPTO' as const,
             currency: 'USD' as const,
+            ...(day && typeof price === 'string' && /[1-9]/.test(price) && !price.startsWith('-')
+              ? { price: { date: day, price } }
+              : {}),
           },
         ]
       : [];
@@ -79,6 +83,7 @@ export class CoinGeckoProvider implements PriceProvider {
       await this.get(
         `/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=${CATALOG_SIZE}&page=1`,
       ),
+      this.today(),
     );
   }
 
