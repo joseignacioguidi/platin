@@ -1,0 +1,210 @@
+import {
+  HttpClient,
+  HttpDownloadProgressEvent,
+  HttpErrorResponse,
+  HttpEventType,
+} from '@angular/common/http';
+import { computed, inject, Injectable, signal } from '@angular/core';
+import {
+  AGENT_CONSENT_VERSION,
+  parseAgentStream,
+  problemDetailsSchema,
+  type AgentConversation,
+  type AgentConversationSummary,
+  type AgentMessage,
+  type AgentStatus,
+  type AgentStreamEvent,
+} from '@platin/contracts';
+import { firstValueFrom } from 'rxjs';
+import { API } from '../../core/api';
+import { errorMessage } from '../../core/errors';
+import { AGENT_ERRORS, AGENT_TEXTS } from './agent.texts';
+
+/** The answer while it is being written. */
+export interface PendingAnswer {
+  text: string;
+  /** The tool running now, if any. */
+  tool: string | null;
+}
+
+/**
+ * The agent's state, shared by the panel and the profile (AGT-01): the open conversation stays
+ * while the person navigates or closes the panel.
+ */
+@Injectable({ providedIn: 'root' })
+export class AgentStore {
+  private readonly http = inject(HttpClient);
+
+  readonly status = signal<AgentStatus | null>(null);
+  readonly conversationId = signal<string | null>(null);
+  readonly messages = signal<AgentMessage[]>([]);
+  readonly pending = signal<PendingAnswer | null>(null);
+  readonly error = signal<string | null>(null);
+  /** The desktop panel is open. */
+  readonly panelOpen = signal(false);
+
+  readonly sending = computed(() => this.pending() !== null);
+  readonly available = computed(() => this.status()?.available === true);
+  readonly enabled = computed(() => this.status()?.enabled === true);
+  readonly atLimit = computed(() => {
+    const usage = this.status()?.usage;
+    return !!usage && usage.maxMessagesPerDay !== null && usage.messagesToday >= usage.maxMessagesPerDay;
+  });
+
+  private statusLoad: Promise<void> | null = null;
+
+  /** Loads the status once (the shell needs it to show the button). */
+  ensureStatus(): Promise<void> {
+    this.statusLoad ??= this.loadStatus();
+    return this.statusLoad;
+  }
+
+  async loadStatus(): Promise<void> {
+    try {
+      this.status.set(await firstValueFrom(this.http.get<AgentStatus>(`${API}/agent/status`)));
+    } catch {
+      // Without the status the button stays hidden; the rest of the app keeps working.
+      this.statusLoad = null;
+    }
+  }
+
+  async activate(): Promise<void> {
+    this.status.set(
+      await firstValueFrom(
+        this.http.post<AgentStatus>(`${API}/agent/activation`, {
+          consentVersion: AGENT_CONSENT_VERSION,
+        }),
+      ),
+    );
+  }
+
+  async deactivate(): Promise<void> {
+    this.status.set(await firstValueFrom(this.http.delete<AgentStatus>(`${API}/agent/activation`)));
+    this.newConversation();
+  }
+
+  newConversation(): void {
+    this.conversationId.set(null);
+    this.messages.set([]);
+    this.error.set(null);
+  }
+
+  async open(id: string): Promise<void> {
+    const conversation = await firstValueFrom(
+      this.http.get<AgentConversation>(`${API}/agent/conversations/${id}`),
+    );
+    this.conversationId.set(conversation.id);
+    this.messages.set(conversation.messages);
+    this.error.set(null);
+  }
+
+  list(): Promise<AgentConversationSummary[]> {
+    return firstValueFrom(this.http.get<AgentConversationSummary[]>(`${API}/agent/conversations`));
+  }
+
+  async remove(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`${API}/agent/conversations/${id}`));
+    if (this.conversationId() === id) this.newConversation();
+  }
+
+  async removeAll(): Promise<void> {
+    await firstValueFrom(this.http.delete(`${API}/agent/conversations`));
+    this.newConversation();
+  }
+
+  /** AGT-02: sends a message and reads the answer as it arrives. */
+  send(text: string): Promise<void> {
+    const content = text.trim();
+    if (!content || this.sending()) return Promise.resolve();
+    this.error.set(null);
+    this.messages.update((list) => [...list, localMessage(content)]);
+    this.pending.set({ text: '', tool: null });
+    const id = this.conversationId() ?? 'new';
+    let handled = 0;
+
+    return new Promise<void>((resolve) => {
+      const finish = () => {
+        this.pending.set(null);
+        void this.loadStatus();
+        resolve();
+      };
+      this.http
+        .post(
+          `${API}/agent/conversations/${id}/messages`,
+          { text: content },
+          { observe: 'events', reportProgress: true, responseType: 'text' },
+        )
+        .subscribe({
+          next: (event) => {
+            const body =
+              event.type === HttpEventType.DownloadProgress
+                ? ((event as HttpDownloadProgressEvent).partialText ?? '')
+                : event.type === HttpEventType.Response
+                  ? `${event.body ?? ''}\n\n`
+                  : null;
+            if (body === null) return;
+            const { events } = parseAgentStream(body);
+            for (const streamed of events.slice(handled)) this.apply(streamed);
+            handled = events.length;
+          },
+          error: (error: unknown) => {
+            this.error.set(problemMessage(error));
+            finish();
+          },
+          complete: finish,
+        });
+    });
+  }
+
+  private apply(event: AgentStreamEvent): void {
+    switch (event.type) {
+      case 'conversation':
+        this.conversationId.set(event.id);
+        return;
+      case 'status':
+        // A tool started: the text before it was a preamble.
+        this.pending.set({ text: '', tool: event.tool });
+        return;
+      case 'text':
+        this.pending.update((pending) => ({ text: (pending?.text ?? '') + event.delta, tool: null }));
+        return;
+      case 'message':
+        this.messages.update((list) => [...list, event.message]);
+        this.pending.set(null);
+        return;
+      case 'error':
+        this.error.set(AGENT_ERRORS[event.code] ?? AGENT_TEXTS.failed);
+        return;
+    }
+  }
+}
+
+function localMessage(content: string): AgentMessage {
+  return {
+    id: `local-${Date.now()}`,
+    role: 'USER',
+    content,
+    blocks: [],
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/** With `responseType: 'text'` the Problem Details arrive as text. */
+function problemMessage(error: unknown): string {
+  if (error instanceof HttpErrorResponse && typeof error.error === 'string') {
+    try {
+      const problem = problemDetailsSchema.safeParse(JSON.parse(error.error));
+      if (problem.success) {
+        if (problem.data.code === 'AGENT_LIMIT_REACHED') {
+          return AGENT_TEXTS.limitReached(problem.data.limit ?? 0);
+        }
+        const known = AGENT_ERRORS[problem.data.code];
+        if (known) return known;
+        return errorMessage(new HttpErrorResponse({ error: problem.data, status: error.status }));
+      }
+    } catch {
+      // Not JSON: the generic message below.
+    }
+  }
+  return errorMessage(error);
+}

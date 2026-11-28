@@ -7,7 +7,10 @@ const free: PlanLimits = {
   maxGoals: 1,
   maxFixed: 5,
   maxFeedMovementsPerDay: 1,
+  maxAgentMessagesPerDay: 0,
+  maxAgentImportsPerMonth: 0,
   investments: false,
+  agent: false,
 };
 const pro: PlanLimits = {
   maxAccounts: null,
@@ -16,7 +19,10 @@ const pro: PlanLimits = {
   maxGoals: null,
   maxFixed: null,
   maxFeedMovementsPerDay: null,
+  maxAgentMessagesPerDay: 50,
+  maxAgentImportsPerMonth: 10,
   investments: true,
+  agent: true,
 };
 
 const at = (iso: string) => new Date(iso);
@@ -64,6 +70,8 @@ describe('plans', () => {
   it('features are enabled per plan', () => {
     expect(hasFeature(free, 'investments')).toBe(false);
     expect(hasFeature(pro, 'investments')).toBe(true);
+    expect(hasFeature(free, 'agent')).toBe(false);
+    expect(hasFeature(pro, 'agent')).toBe(true);
   });
 
   describe('resolveCurrentPlan', () => {

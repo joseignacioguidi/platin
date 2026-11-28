@@ -10,10 +10,14 @@ import {
   LucideList,
   LucideMoon,
   LucidePlus,
+  LucideSparkles,
   LucideSun,
 } from '@lucide/angular';
 import { HideAmounts } from '@platin/web-ui';
 import { AuthService } from '../core/auth/auth.service';
+import { AgentLauncher } from '../features/agent/agent-launcher';
+import { AgentPanel } from '../features/agent/agent-panel';
+import { AgentStore } from '../features/agent/agent.store';
 import { ThemeService } from '../core/theme/theme.service';
 import { PlanGate } from '../features/plans/plan-gate';
 import { QuickEntryLauncher } from '../features/quick-entry/quick-entry-launcher';
@@ -45,6 +49,8 @@ import { PENDING_BADGE_CLASS, PendingCount } from './pending-count';
     LucideEyeOff,
     LucideMoon,
     LucideSun,
+    LucideSparkles,
+    AgentPanel,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-h-dvh bg-canvas text-ink' },
@@ -65,6 +71,19 @@ import { PENDING_BADGE_CLASS, PendingCount } from './pending-count';
         <svg lucidePlus [size]="20"></svg>
         {{ texts.nav.add }}
       </button>
+      @if (agent.available()) {
+        <!-- Iteration 17: the agent, with the plan's mark when the plan does not include it. -->
+        <button
+          type="button"
+          [plPlanGate]="'agent'"
+          class="flex min-h-11 items-center justify-center gap-2 rounded-full border border-line font-semibold hover:bg-field"
+          [attr.aria-pressed]="agent.panelOpen()"
+          (click)="agentLauncher.toggle()"
+        >
+          <svg lucideSparkles [size]="18" aria-hidden="true"></svg>
+          {{ texts.nav.agent }}
+        </button>
+      }
       <!-- NAV-01: six sections; the profile and the toggles live at the foot. -->
       <nav [attr.aria-label]="texts.nav.label" class="flex flex-col gap-0.5">
         @for (item of sections; track item.path) {
@@ -148,6 +167,7 @@ import { PENDING_BADGE_CLASS, PendingCount } from './pending-count';
 
     <main
       class="mx-auto w-full max-w-3xl px-5 pb-32 pt-4 lg:pl-72 lg:pr-8 lg:pb-12 lg:pt-8 lg:max-w-none"
+      [class.lg:pr-[452px]]="agent.panelOpen()"
     >
       <!--
         The home (DAS-07), Compromisos, Ahorros e inversiones and the profile use the desktop's
@@ -160,6 +180,32 @@ import { PENDING_BADGE_CLASS, PendingCount } from './pending-count';
         <router-outlet />
       </div>
     </main>
+
+    @if (agent.panelOpen()) {
+      <!-- AGT-01 on a desktop: beside the page, so the person keeps navigating with it open. -->
+      <aside
+        class="fixed inset-y-0 right-0 z-40 hidden w-[420px] flex-col border-l border-line-soft bg-surface lg:flex"
+        [attr.aria-label]="texts.nav.agent"
+      >
+        @defer {
+          <pl-agent-panel (closed)="agent.panelOpen.set(false)" />
+        }
+      </aside>
+    }
+
+    @if (agent.available()) {
+      <button
+        type="button"
+        [plPlanGate]="'agent'"
+        [plPlanGateBadge]="false"
+        class="fixed right-4 z-30 flex size-12 items-center justify-center rounded-full bg-ink text-on-ink shadow-lg lg:hidden"
+        style="bottom: calc(84px + env(safe-area-inset-bottom))"
+        [attr.aria-label]="texts.nav.agent"
+        (click)="agentLauncher.open()"
+      >
+        <svg lucideSparkles [size]="22" aria-hidden="true"></svg>
+      </button>
+    }
 
     <!-- Mobile bottom bar -->
     <nav
@@ -214,6 +260,8 @@ export class Shell {
   protected readonly texts = LAYOUT_TEXTS;
   protected readonly hideAmounts = inject(HideAmounts);
   protected readonly quickEntry = inject(QuickEntryLauncher);
+  protected readonly agent = inject(AgentStore);
+  protected readonly agentLauncher = inject(AgentLauncher);
 
   protected readonly theme = inject(ThemeService);
   protected readonly pending = inject(PendingCount);
@@ -232,6 +280,11 @@ export class Shell {
   protected readonly initials = computed(() =>
     initials(this.auth.user()?.name, this.auth.user()?.email),
   );
+
+  constructor() {
+    // The agent's button shows only when the server has it configured.
+    void this.agent.ensureStatus();
+  }
 
   protected readonly navItems = [
     { path: '/app', label: LAYOUT_TEXTS.nav.home, icon: 'home', exact: true },

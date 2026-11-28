@@ -105,6 +105,19 @@ const baseEnvSchema = z.object({
       .refine((value) => Buffer.from(value, 'base64').length === 32, 'Must be 32 bytes in base64')
       .optional(),
   ),
+  // The agent (iteration 17, ADR 0045): off without the key or the models. Any API compatible
+  // with OpenAI's Chat Completions works; the base URL is optional.
+  AGENT_LLM_API_KEY: optionalString,
+  AGENT_LLM_BASE_URL: optionalString.pipe(z.url().optional()),
+  AGENT_CHAT_MODEL: optionalString,
+  AGENT_FILES_MODEL: optionalString,
+  // 32 bytes in base64 to encrypt the files uploaded to the agent. Generate with: openssl rand -base64 32
+  AGENT_FILE_KEY: optionalString.pipe(
+    z
+      .string()
+      .refine((value) => Buffer.from(value, 'base64').length === 32, 'Must be 32 bytes in base64')
+      .optional(),
+  ),
 });
 
 /** Values that must never sign anything in production (.env.example placeholders and the like). */
@@ -180,6 +193,13 @@ export const envSchema = baseEnvSchema.superRefine((env, ctx) => {
     ] as const) {
       if (!env[key]) {
         ctx.addIssue({ code: 'custom', path: [key], message: 'Required to connect Mercado Pago' });
+      }
+    }
+  }
+  if (env.AGENT_LLM_API_KEY) {
+    for (const key of ['AGENT_CHAT_MODEL', 'AGENT_FILES_MODEL', 'AGENT_FILE_KEY'] as const) {
+      if (!env[key]) {
+        ctx.addIssue({ code: 'custom', path: [key], message: 'Required with AGENT_LLM_API_KEY' });
       }
     }
   }

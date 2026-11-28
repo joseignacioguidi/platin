@@ -229,7 +229,9 @@ export class MovementRow {
     const via =
       channel === 'TELEGRAM'
         ? ` · ${this.texts.viaTelegram}`
-        : fromFeed
+        : channel === 'AGENT'
+          ? ` · ${this.texts.viaAgent}`
+          : fromFeed
           ? ` · ${this.texts.viaMercadoPago}`
           : '';
     // An account already called "Mercado Pago" says it once.

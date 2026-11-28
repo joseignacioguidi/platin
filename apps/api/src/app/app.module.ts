@@ -6,6 +6,7 @@ import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import { AccountsModule } from '../accounts/accounts.module';
 import { ActivityModule } from '../activity/activity.module';
 import { AdminModule } from '../admin/admin.module';
+import { AgentModule } from '../agent/agent.module';
 import { AuthModule } from '../auth/auth.module';
 import { CardsModule } from '../cards/cards.module';
 import { CategoriesModule } from '../categories/categories.module';
@@ -86,6 +87,7 @@ export function clientIpOf(req: Request, header: string | undefined): string {
     HealthModule,
     AuthModule,
     UsersModule,
+    AgentModule,
     OnboardingModule,
     AccountsModule,
     CategoriesModule,

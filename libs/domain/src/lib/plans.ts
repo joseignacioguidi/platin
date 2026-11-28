@@ -3,7 +3,7 @@ export const LIMITED_RESOURCES = ['accounts', 'pockets', 'cards', 'goals', 'fixe
 export type LimitedResource = (typeof LIMITED_RESOURCES)[number];
 
 /** Features a plan can enable. */
-export const PLAN_FEATURES = ['investments'] as const;
+export const PLAN_FEATURES = ['investments', 'agent'] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number];
 
 /** Limits of a plan: `null` means unlimited. */
@@ -15,7 +15,13 @@ export interface PlanLimits {
   maxFixed: number | null;
   /** Movements a day from connected institutions (MPG-07). */
   maxFeedMovementsPerDay: number | null;
+  /** Messages a day to the agent (AGT-08). */
+  maxAgentMessagesPerDay: number | null;
+  /** Files imported with the agent in a calendar month (AGT-08). */
+  maxAgentImportsPerMonth: number | null;
   investments: boolean;
+  /** The AI agent (iteration 17). */
+  agent: boolean;
 }
 
 const LIMIT_KEY: Record<LimitedResource, keyof Omit<PlanLimits, PlanFeature>> = {

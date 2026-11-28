@@ -157,6 +157,7 @@ export class PlanSheet implements OnInit {
       plan.limits.investments
         ? PLANS_TEXTS.investmentsIncluded
         : PLANS_TEXTS.investmentsNotIncluded,
+      ...(plan.limits.agent ? [PLANS_TEXTS.agentIncluded(plan.limits.maxAgentMessagesPerDay)] : []),
     ];
   }
 

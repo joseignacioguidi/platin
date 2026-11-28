@@ -9,5 +9,6 @@ import { FixedService } from './fixed.service';
   imports: [AccountsModule, CategoriesModule, CardsModule],
   controllers: [FixedController],
   providers: [FixedService],
+  exports: [FixedService],
 })
 export class FixedModule {}

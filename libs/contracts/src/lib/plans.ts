@@ -16,7 +16,12 @@ export const planLimitsSchema = z.object({
   maxFixed: limitSchema,
   /** MPG-07: movements a day from a connected institution. Missing in plans saved before it: no limit. */
   maxFeedMovementsPerDay: limitSchema.default(null),
+  /** AGT-08. Missing in plans saved before iteration 17: no limit. */
+  maxAgentMessagesPerDay: limitSchema.default(null),
+  maxAgentImportsPerMonth: limitSchema.default(null),
   investments: z.boolean(),
+  /** Missing in plans saved before iteration 17: no agent. */
+  agent: z.boolean().default(false),
 });
 
 /** What the public plans page and the user see. */

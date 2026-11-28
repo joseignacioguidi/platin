@@ -102,6 +102,7 @@ enum Channel {
   APP
   TELEGRAM
   MERCADO_PAGO // iteration 14 (ADR 0037)
+  AGENT // iteration 17 (ADR 0045)
 }
 
 enum DraftStatus {
@@ -129,38 +130,43 @@ enum AuthProvider {
 }
 
 model User {
-  id            String     @id @default(uuid()) @db.Uuid
-  email         String     @unique
-  passwordHash  String? // null when the account only signs in with a provider
-  name          String?
-  baseCurrency  Currency   @default(ARS)
-  currencies    Currency[] @default([ARS, USD]) // enabled currencies (MON-01)
-  valuationRate RateType   @default(MEP)
-  lastSyncedAt  DateTime?
-  role          Role       @default(USER) // granted by ADMIN_EMAILS, never from the app
-  status        UserStatus @default(ACTIVE)
-  lastSeenAt    DateTime?
+  id                  String     @id @default(uuid()) @db.Uuid
+  email               String     @unique
+  passwordHash        String? // null when the account only signs in with a provider
+  name                String?
+  baseCurrency        Currency   @default(ARS)
+  currencies          Currency[] @default([ARS, USD]) // enabled currencies (MON-01)
+  valuationRate       RateType   @default(MEP)
+  lastSyncedAt        DateTime?
+  role                Role       @default(USER) // granted by ADMIN_EMAILS, never from the app
+  status              UserStatus @default(ACTIVE)
+  lastSeenAt          DateTime?
   /// { homeShortcuts?: string[] }, validated with Zod in libs/contracts (DAS-04)
-  preferences   Json       @default("{}")
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  preferences         Json       @default("{}")
+  /// AGT-07: when the user accepted sending data to the AI provider; null = agent off
+  agentEnabledAt      DateTime?
+  /// The version of the consent text that was accepted
+  agentConsentVersion String?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
 
-  refreshTokens   RefreshToken[]
-  identities      AuthIdentity[]
-  accounts        Account[]
-  pockets         Pocket[]
-  categories      Category[]
-  transactions    Transaction[]
-  transfers       Transfer[]
-  creditCards     CreditCard[]
-  statements      CardStatement[]
-  cardCharges     CardCharge[]
-  fixedItems      FixedItem[]
-  goals           Goal[]
-  aliases         SourceAlias[]
-  merchantRules   MerchantRule[]
-  telegramLink    TelegramLink?
-  feedConnections FeedConnection[]
+  refreshTokens      RefreshToken[]
+  identities         AuthIdentity[]
+  accounts           Account[]
+  pockets            Pocket[]
+  categories         Category[]
+  transactions       Transaction[]
+  transfers          Transfer[]
+  creditCards        CreditCard[]
+  statements         CardStatement[]
+  cardCharges        CardCharge[]
+  fixedItems         FixedItem[]
+  goals              Goal[]
+  aliases            SourceAlias[]
+  merchantRules      MerchantRule[]
+  telegramLink       TelegramLink?
+  feedConnections    FeedConnection[]
+  agentConversations AgentConversation[]
 }
 
 model RefreshToken {
@@ -921,6 +927,62 @@ model HoldingAdjustment {
   pocket Pocket @relation(fields: [pocketId], references: [id], onDelete: Cascade)
 
   @@index([pocketId, date])
+}
+
+// ---------- The agent (iteration 17, ADR 0045) ----------
+enum AgentMessageRole {
+  USER
+  ASSISTANT
+  TOOL
+}
+
+/// AGT-01/09: a conversation; deleted 30 days after its last message.
+model AgentConversation {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  title         String
+  /// Ids returned by the read tools in this conversation: actions only accept these.
+  knownIds      String[] @default([])
+  lastMessageAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  messages AgentMessage[]
+
+  @@index([userId, lastMessageAt])
+}
+
+/// One message: what the person wrote, the agent's answer, or a tool result sent to the model.
+model AgentMessage {
+  id             String           @id @default(uuid()) @db.Uuid
+  /// Order within the conversation: several messages can share a millisecond.
+  seq            Int              @default(autoincrement())
+  conversationId String           @db.Uuid
+  role           AgentMessageRole
+  content        String
+  /// ASSISTANT: the tool calls the model asked for. TOOL: unused (content has the result).
+  toolCalls      Json?
+  /// TOOL: the call it answers.
+  toolCallId     String?
+  /// ASSISTANT: what the web shows besides the text (tables, choices, links), validated with Zod.
+  blocks         Json?
+  inputTokens    Int              @default(0)
+  outputTokens   Int              @default(0)
+  createdAt      DateTime         @default(now())
+
+  conversation AgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, seq])
+}
+
+/// AGT-08: messages a day and imports (counted on the day they happen) per user.
+model AgentDailyUsage {
+  userId   String   @db.Uuid
+  day      DateTime @db.Date
+  messages Int      @default(0)
+  imports  Int      @default(0)
+
+  @@id([userId, day])
 }
 
 /// The terms of a term deposit (INV-12). One to one with the pocket.
