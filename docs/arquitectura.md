@@ -865,6 +865,128 @@ model Transfer {
 | `GET /investments?accountId=` con `weight`, `byCurrency` y `byAccount` | INV-17 |
 | `GET /investments/history?accountId=&months=` | INV-17 |
 
+### Iteración 17: el agente
+
+La especificación y el diseño completos están en `docs/agente.md` ("Herramientas", "Arquitectura"); las decisiones, en `docs/adr/0045-agente-de-ia.md`. Lo que cambia en la arquitectura:
+
+**Módulo `agent` (API)**
+
+| Pieza | Qué hace |
+| --- | --- |
+| `AgentController` | `GET /agent/status`, `POST /agent/activation`, `DELETE /agent/activation`, `GET /agent/conversations`, `GET /agent/conversations/:id`, `DELETE /agent/conversations/:id`, `DELETE /agent/conversations`, `POST /agent/conversations/:id/messages` (SSE; `:id` = `new` empieza una), `POST /agent/uploads` |
+| `ProposalsController` | `POST /agent/proposals/:id/confirm`, `PATCH /agent/proposals/:id/items/:itemId`, `POST /agent/proposals/:id/cancel`, `POST /agent/proposals/:id/undo` |
+| `AgentService` | El ciclo de cada mensaje: arma el contexto (instrucciones, "hoy", los mensajes guardados), llama al modelo, ejecuta las herramientas de lectura (hasta 6 vueltas), junta las acciones en una propuesta y guarda todo |
+| `ToolRegistry` | Herramientas de lectura y de acción: nombre, descripción, esquema Zod (convertido con `z.toJSONSchema`) y manejador |
+| `ProposalsService` | Confirmar todo o nada dentro de `PrismaService.inTransaction`, cancelar, editar un ítem y deshacer |
+| `LlmClient` | Interfaz (`chat` con streaming y `extract` con salida estructurada). `OpenAiLlmClient` en `llm/`; los tests usan uno guionado |
+| `AgentUsageService` | Cuenta mensajes por día e importaciones por mes (`AgentDailyUsage`) y aplica los límites del plan |
+| `UploadsService` | Recibe el archivo, lo cifra (`AGENT_FILE_KEY`), calcula la huella y lo borra a las 24 horas |
+| `StatementImportService` | Extrae el texto del PDF (`unpdf`) o manda la imagen, pide `statementExtractSchema`, ubica el resumen y compara con `matchStatementLines` |
+| `HoldingsImportService` | Lee el CSV o XLSX, busca o pide el mapeo (`holdingsMappingSchema`), lo aplica con `applyHoldingsMapping` y compara con las inversiones |
+
+Todo el módulo exige la funcionalidad `agent` del plan y el consentimiento (`AGENT_NOT_ENABLED`), salvo `GET /agent/status` y `POST /agent/activation`.
+
+**Transacción de contexto.** `PrismaService.inTransaction(fn)` guarda la transacción en un `AsyncLocalStorage`; adentro, todo `this.prisma` usa esa transacción y los `$transaction` anidados corren en ella. La usa la confirmación de propuestas (ADR 0045).
+
+**Esquema (agregados)**
+
+```prisma
+enum Channel { APP TELEGRAM MERCADO_PAGO AGENT }
+
+enum AgentMessageRole { USER ASSISTANT TOOL }
+enum ProposalStatus { OPEN CONFIRMED CANCELLED EXPIRED UNDONE }
+enum AgentUploadKind { STATEMENT HOLDINGS }
+
+model User {
+  // ...
+  agentEnabledAt      DateTime? // AGT-07: consentimiento; null = apagado
+  agentConsentVersion String?
+}
+
+model AgentConversation {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  title         String
+  knownIds      String[] // ids devueltos por las herramientas de lectura
+  lastMessageAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+  // mensajes y propuestas en cascada; se borra a los 30 días sin mensajes
+}
+
+model AgentMessage {
+  id             String           @id @default(uuid()) @db.Uuid
+  conversationId String           @db.Uuid
+  role           AgentMessageRole
+  content        String
+  toolCalls      Json?            // pedidos del modelo (rol ASSISTANT) o resultado (rol TOOL)
+  toolCallId     String?
+  proposalId     String?          @db.Uuid
+  uploadId       String?          @db.Uuid
+  inputTokens    Int              @default(0)
+  outputTokens   Int              @default(0)
+  createdAt      DateTime         @default(now())
+}
+
+model AgentProposal {
+  id             String         @id @default(uuid()) @db.Uuid
+  userId         String         @db.Uuid
+  conversationId String         @db.Uuid
+  items          Json           // AgentProposalItem[], validado con Zod al leer
+  status         ProposalStatus @default(OPEN)
+  results        Json?          // lo que creó cada ítem, para deshacer
+  error          Json?          // el ítem que falló y por qué
+  expiresAt      DateTime
+  confirmedAt    DateTime?
+  createdAt      DateTime       @default(now())
+}
+
+model AgentUpload {
+  id          String          @id @default(uuid()) @db.Uuid
+  userId      String          @db.Uuid
+  kind        AgentUploadKind
+  fileName    String
+  mimeType    String
+  sha256      String
+  data        Bytes?          // cifrado; null después de procesarlo o a las 24 horas
+  proposalId  String?         @db.Uuid
+  expiresAt   DateTime
+  createdAt   DateTime        @default(now())
+}
+
+model ImportMapping {
+  id          String   @id @default(uuid()) @db.Uuid
+  fingerprint String
+  userId      String?  @db.Uuid // null = global
+  mapping     Json     // HoldingsMapping
+  createdAt   DateTime @default(now())
+  @@unique([fingerprint, userId])
+}
+
+model AgentDailyUsage {
+  userId   String   @db.Uuid
+  day      DateTime @db.Date
+  messages Int      @default(0)
+  imports  Int      @default(0)
+  @@id([userId, day])
+}
+```
+
+`PlanLimits` suma `agent`, `maxAgentMessagesPerDay` y `maxAgentImportsPerMonth` (en el JSON de `Plan.limits`).
+
+**`libs/domain`**: `matchStatementLines`, `statementChecksum`, `applyHoldingsMapping`, `headersFingerprint`, `parseLocalNumber` y `proposalUndoable`, con tests y los ejemplos de `docs/agente.md` como tests literales.
+
+**`libs/contracts`**: `agent.ts` con el estado, los mensajes, los eventos SSE, las propuestas y sus ítems, `statementExtractSchema`, `holdingsMappingSchema` y las respuestas de los endpoints.
+
+**Web: feature `agent`**
+
+- `AgentLauncher` en el shell: botón en la barra lateral y botón flotante en celular. Abre `AgentPanel`: panel a la derecha en escritorio (420 px) y hoja inferior a pantalla casi completa en celular.
+- `AgentStore` (signals): la conversación abierta, el texto parcial del streaming y el estado. Lee el SSE con `HttpClient` (`observe: 'events'`, `reportProgress`).
+- Componentes: `AgentMessageView`, `ProposalCard`, `StatementReview`, `HoldingsReview`, `AgentComposer` (texto y adjuntar) y `AgentActivation` (consentimiento).
+- Perfil › Agente (`AgentSettings`): activar, desactivar, historial y uso.
+- Al confirmar o deshacer, invalida en `RefreshBus` lo que tocaron los ítems.
+
+**Variables de entorno**: `AGENT_LLM_API_KEY`, `AGENT_LLM_BASE_URL` (opcional), `AGENT_CHAT_MODEL`, `AGENT_FILES_MODEL` y `AGENT_FILE_KEY`.
+
 ## Backend
 
 Un módulo de Nest por dominio; los controladores son finos, los servicios orquestan y las reglas viven en `libs/domain`.
@@ -1368,6 +1490,10 @@ Vercel y Render despliegan solos al hacer push a `main` (integración con GitHub
 | `MERCADOPAGO_CLIENT_ID`, `MERCADOPAGO_CLIENT_SECRET` | Render, local | Credenciales de la aplicación de Mercado Pago Developers. Sin ellas, la conexión está apagada y Perfil › Mercado Pago no aparece. Si están, `PUBLIC_APP_URL`, `MERCADOPAGO_WEBHOOK_SECRET` y `FEED_TOKEN_KEY` son obligatorias |
 | `MERCADOPAGO_WEBHOOK_SECRET` | Render, local | Clave secreta de los webhooks de la aplicación, para validar `x-signature` |
 | `FEED_TOKEN_KEY` | Render, local | 32 bytes en base64 para cifrar las credenciales de las conexiones. Cambiarla obliga a volver a conectar |
+| `AGENT_LLM_API_KEY` | Render, local | Clave del proveedor de IA (OpenAI). Sin ella o sin los modelos, el agente está apagado (iteración 17) |
+| `AGENT_LLM_BASE_URL` | Render, local | Opcional: URL de otra API compatible con la de OpenAI |
+| `AGENT_CHAT_MODEL`, `AGENT_FILES_MODEL` | Render, local | Modelo de la conversación y modelo para leer resúmenes y armar mapeos |
+| `AGENT_FILE_KEY` | Render, local | 32 bytes en base64 para cifrar los archivos subidos al agente. Obligatoria con `AGENT_LLM_API_KEY` |
 
 En local: `docker compose` con Postgres, `.env` a partir de `.env.example`, y `nx serve api` + `nx serve web` con proxy de `/api` al puerto de la API.
 

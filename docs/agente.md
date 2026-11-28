@@ -1,6 +1,6 @@
 # Agente de platin
 
-Nov 28, 2026 · @Jose · Propuesta, a revisar antes de la iteración 16
+Nov 28, 2026 · @Jose · Aprobada. Iteración 17, fases 47 a 50. Decisiones en `docs/adr/0045-agente-de-ia.md`.
 
 Un asistente conversacional dentro de la app. La persona le pregunta por su plata ("¿qué gastos tengo la semana que viene?"), le pide que haga cosas ("cargame una compra en el súper de 15000") o le manda un archivo (un resumen de tarjeta, el CSV de un broker) para que cargue lo que falta.
 
@@ -157,7 +157,7 @@ Lo regulado por la CNV es asesorar sobre inversiones sin estar registrado. Regis
 Los mensajes y archivos se envían a un proveedor de IA en el exterior: es una transferencia internacional de datos (Ley 25.326, art. 12). Se apoya en el consentimiento expreso de AGT-07.
 
 - La pantalla de activación dice: qué se envía (lo que la persona escribe, los archivos que sube y los datos que el agente consulta para responder), a qué proveedor y que el proveedor no los usa para entrenar modelos.
-- La política de privacidad se actualiza con el proveedor, la finalidad y el plazo de guardado antes de lanzar la fase 45.
+- La política de privacidad se actualiza con el proveedor, la finalidad y el plazo de guardado antes de lanzar la fase 47.
 - Al modelo se le envía solo lo que devuelven las herramientas que usa. No hay "contexto completo" de la cuenta.
 - Los archivos se guardan cifrados hasta que se confirma o vence la propuesta, y como máximo **24 horas**. Después queda solo su huella (hash) para IMP-05.
 - En los resúmenes de tarjeta, el número completo de tarjeta, el nombre y la dirección se tapan en el texto antes de enviarlo cuando el PDF trae texto. Si es una foto, se envía la imagen y eso queda dicho en la pantalla de activación.
@@ -309,9 +309,9 @@ Antes de cada fase, un set de pruebas que se corre a mano contra el modelo real 
 
 ## Fases
 
-### Iteración 16: el agente
+### Iteración 17: el agente
 
-**Antes de la 45 (vos):**
+**Antes de la 47 (vos):**
 
 1. Elegir el proveedor de IA, crear la clave de API y revisar en sus condiciones que no use los datos para entrenar y que ofrezca un acuerdo de procesamiento de datos.
 2. Cargar la clave en tu `.env` local y en Render (nunca en el chat ni en el repo).
@@ -320,17 +320,19 @@ Antes de cada fase, un set de pruebas que se corre a mano contra el modelo real 
 
 | Fase | Qué se construye | Casos de uso | Terminado cuando |
 | --- | --- | --- | --- |
-| 45 | Base del agente y consultas | AGT-01, 02, 03, 07, 08, 09 | Activo el agente aceptando el consentimiento, pregunto "¿qué gastos tengo la semana que viene?" y me lista los fijos, cuotas y programados correctos; con el plan sin `agent` no aparece; al llegar al límite diario lo dice |
-| 46 | Acciones con propuesta | AGT-04, 05, 06 | Escribo "cargame una compra en el súper de 15000", aparece la propuesta, confirmo y está en Movimientos con `channel: AGENT`; "café 3500 y nafta 12000 con la visa" da dos ítems; deshago y desaparecen |
-| 47 | Importar resumen de tarjeta | IMP-01 a 05 | Subo el resumen de noviembre de la Visa con 20 consumos de los que cargué 15: la revisión marca 15 ya cargados y 5 nuevos, una cuota 3/6 sin cargar se propone como compra ya empezada, confirmo y el resumen cierra con el total del banco |
-| 48 | Importar tenencias de un broker | IMP-06 a 09 | Subo la tenencia de un broker nuevo, reviso el mapeo y confirmo; subo otra del mismo broker y se importa sin llamar al modelo; un archivo de operaciones se rechaza con su mensaje |
+| 47 | Base del agente y consultas | AGT-01, 02, 03, 07, 08, 09 | Activo el agente aceptando el consentimiento, pregunto "¿qué gastos tengo la semana que viene?" y me lista los fijos, cuotas y programados correctos; con el plan sin `agent` no aparece; al llegar al límite diario lo dice |
+| 48 | Acciones con propuesta | AGT-04, 05, 06 | Escribo "cargame una compra en el súper de 15000", aparece la propuesta, confirmo y está en Movimientos con `channel: AGENT`; "café 3500 y nafta 12000 con la visa" da dos ítems; deshago y desaparecen |
+| 49 | Importar resumen de tarjeta | IMP-01 a 05 | Subo el resumen de noviembre de la Visa con 20 consumos de los que cargué 15: la revisión marca 15 ya cargados y 5 nuevos, una cuota 3/6 sin cargar se propone como compra ya empezada, confirmo y el resumen cierra con el total del banco |
+| 50 | Importar tenencias de un broker | IMP-06 a 09 | Subo la tenencia de un broker nuevo, reviso el mapeo y confirmo; subo otra del mismo broker y se importa sin llamar al modelo; un archivo de operaciones se rechaza con su mensaje |
 
-## Preguntas abiertas
+## Preguntas resueltas
 
-- [ ] **Proveedor y modelos**: cuál, y qué modelo para la conversación y cuál para los archivos.
-- [ ] **Límites por plan**: cuántos mensajes por día e importaciones por mes en cada plan, y si el plan Gratis tiene el agente con un cupo chico o no lo tiene.
-- [ ] **Historial**: ¿30 días alcanza, o se guarda solo la conversación abierta?
-- [ ] **Saldo inicial al importar una inversión nueva**: ¿el costo que trae el archivo (si lo trae), el valor actual, o cero y se ajusta después?
-- [ ] **Resúmenes viejos**: hoy se rechazan. ¿Hace falta importar resúmenes ya pagados, por ejemplo para migrar el historial?
-- [ ] **Telegram**: si el bot pasa a usar el agente, y cuándo (después de la 46, con el resultado de la evaluación de `UnparsedMessage`).
-- [ ] **Tickets y audios** (de BOT-07): ¿entran como fase propia después de la 48?
+Respondidas el 28/11/2026 (ADR 0045).
+
+- [x] **Proveedor y modelos**: OpenAI, con una API compatible con la de OpenAI detrás de `LlmClient`. Los dos modelos se eligen por variable de entorno (`AGENT_CHAT_MODEL`, `AGENT_FILES_MODEL`).
+- [x] **Límites por plan**: el plan Gratis no tiene el agente. Pro arranca con 50 mensajes por día y 10 importaciones por mes; el administrador los cambia.
+- [x] **Historial**: 30 días.
+- [x] **Saldo inicial al importar una inversión nueva**: el valor actual (cantidad por el precio del archivo o, si no trae, el del catálogo).
+- [x] **Resúmenes viejos**: se rechazan, como dice la regla.
+- [x] **Telegram**: queda afuera de esta iteración.
+- [x] **Tickets y audios**: quedan afuera; se evalúan después de la 50.
