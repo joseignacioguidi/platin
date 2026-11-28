@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import {
   createValuationsRequestSchema,
   holdingAdjustmentRequestSchema,
@@ -8,8 +8,12 @@ import {
   type HoldingAdjustment,
   type HoldingAdjustmentsResponse,
   idParamSchema,
+  investmentHistoryQuerySchema,
+  investmentHistorySchema,
   investmentPocketSchema,
+  investmentsQuerySchema,
   investmentsSchema,
+  type InvestmentHistory,
   termDepositRequestSchema,
   valuationsResponseSchema,
   type InvestmentPocket,
@@ -23,6 +27,9 @@ import { HoldingsService } from './holdings.service';
 import { InvestmentsService } from './investments.service';
 
 class InvestmentsDto extends createZodDto(investmentsSchema) {}
+class InvestmentsQueryDto extends createZodDto(investmentsQuerySchema) {}
+class HistoryQueryDto extends createZodDto(investmentHistoryQuerySchema) {}
+class HistoryDto extends createZodDto(investmentHistorySchema) {}
 class CreateValuationsDto extends createZodDto(createValuationsRequestSchema) {}
 class ValuationsDto extends createZodDto(valuationsResponseSchema) {}
 class IdParamDto extends createZodDto(idParamSchema) {}
@@ -41,8 +48,21 @@ export class InvestmentsController {
 
   @Get()
   @ZodSerializerDto(InvestmentsDto)
-  overview(@CurrentUser() user: AuthUser): Promise<Investments> {
-    return this.investments.overview(user.id);
+  overview(
+    @CurrentUser() user: AuthUser,
+    @Query() query: InvestmentsQueryDto,
+  ): Promise<Investments> {
+    return this.investments.overview(user.id, query.accountId);
+  }
+
+  /** INV-17: the evolution of the portfolio (all of it, or one account's). */
+  @Get('history')
+  @ZodSerializerDto(HistoryDto)
+  history(
+    @CurrentUser() user: AuthUser,
+    @Query() query: HistoryQueryDto,
+  ): Promise<InvestmentHistory> {
+    return this.investments.history(user.id, query);
   }
 
   @Post('valuations')

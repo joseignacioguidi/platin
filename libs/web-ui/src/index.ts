@@ -11,6 +11,8 @@ export * from './lib/list-item/list-item';
 export * from './lib/format/format';
 export * from './lib/month-picker/month-picker';
 export * from './lib/stacked-bar/stacked-bar';
+export * from './lib/donut/donut';
+export * from './lib/line-chart/line-chart';
 export * from './lib/progress/progress';
 export * from './lib/chart-tooltip/chart-tooltip';
 export * from './lib/feedback/feedback';

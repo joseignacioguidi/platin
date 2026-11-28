@@ -52,6 +52,8 @@ describe('app area routes (NAV-03, iteration 10)', () => {
     ['/app/compromisos/para-confirmar', 'Para confirmar · platin'],
     ['/app/ahorros', 'Ahorros e inversiones · platin'],
     ['/app/ahorros/inversiones', 'Inversiones · platin'],
+    ['/app/ahorros/inversiones/cartera', 'Cartera · platin'],
+    ['/app/cuentas/7f6d8f1e-0000-4000-8000-000000000001/cartera', 'Cartera · platin'],
     ['/app/perfil', 'Perfil y ajustes · platin'],
   ])('%s opens its screen', async (url, title) => {
     const result = await go(url);

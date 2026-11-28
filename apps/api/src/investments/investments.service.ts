@@ -1,6 +1,8 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import type {
   CreateValuationsRequest,
+  InvestmentHistory,
+  InvestmentHistoryQuery,
   InvestmentPocket,
   Investments,
   TermDepositRequest,
@@ -8,7 +10,14 @@ import type {
   ValuationsResponse,
 } from '@platin/contracts';
 import {
+  addMonths,
   autoValuationsDue,
+  lastDayOf,
+  periodOf,
+  portfolioBreakdown,
+  PortfolioMonth,
+  portfolioHistory,
+  PortfolioPosition,
   canConvert,
   compareDates,
   CURRENCIES,
@@ -80,6 +89,12 @@ const isUniqueViolation = (error: unknown): boolean =>
 const isManual = (pocketId: string, data: PricingData): boolean =>
   !data.holdings.has(pocketId) && !data.termDeposits.has(pocketId);
 
+/** yield ÷ invested as a ratio with 4 decimals; null without money invested. */
+const rateOf = (yieldAmount: Money, invested: Money): string | null =>
+  invested.amount.greaterThan(0)
+    ? yieldAmount.amount.dividedBy(invested.amount).toFixed(4, Decimal.ROUND_HALF_UP)
+    : null;
+
 const emptyTotals = (currency: Currency) => ({
   invested: Money.zero(currency),
   value: Money.zero(currency),
@@ -106,14 +121,87 @@ export class InvestmentsService {
     private readonly entitlements: EntitlementsService,
   ) {}
 
-  /** INV-05: every investment pocket with its summary, pricing, totals and composition. */
-  overview(userId: string): Promise<Investments> {
-    return this.build(userId, {
+  /**
+   * INV-05 / INV-17: every investment pocket with its summary, pricing, weight, totals and
+   * composition; with an account, only that account's portfolio (404 if it is not the user's).
+   */
+  async overview(userId: string, accountId?: string): Promise<Investments> {
+    if (accountId) await this.assertAccount(userId, accountId);
+    return this.build(userId, this.portfolioWhere(userId, accountId));
+  }
+
+  /**
+   * INV-17: value and invested at the end of each of the last `months` months, in the base
+   * currency with the rates of that day (or the closest previous one), and today's live value as
+   * the last point. A month end counts the investments that existed then, with their balance at
+   * that date: after the automatic valuation, their market value.
+   */
+  async history(userId: string, query: InvestmentHistoryQuery): Promise<InvestmentHistory> {
+    if (query.accountId) await this.assertAccount(userId, query.accountId);
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const base = baseCurrency(user.baseCurrency);
+    const rows = await this.prisma.pocket.findMany({
+      where: this.portfolioWhere(userId, query.accountId),
+      select: { id: true, currency: true, initialBalance: true, createdAt: true },
+    });
+    const ids = rows.map((row) => row.id);
+    const transfers = await this.prisma.transfer.findMany({
+      where: { userId, OR: [{ fromPocketId: { in: ids } }, { toPocketId: { in: ids } }] },
+      select: { fromPocketId: true, toPocketId: true, amountOut: true, amountIn: true, date: true },
+    });
+    const current = periodOf(this.clock.today());
+    const months: PortfolioMonth[] = [];
+    for (let back = query.months; back >= 1; back -= 1) {
+      const period = addMonths(current, -back);
+      const day = lastDayOf(period);
+      const existing = rows.filter((row) => compareDates(localDateAt(row.createdAt), day) <= 0);
+      const balances = await this.balances.balances(userId, existing, day);
+      const invested = existing.map((row) => {
+        const moved = transfers.filter((t) => compareDates(date(t.date), day) <= 0);
+        const amount = (value: Prisma.Decimal) => Money.of(value.toFixed(2), row.currency);
+        return moved.reduce(
+          (sum, t) =>
+            sum
+              .add(t.toPocketId === row.id ? amount(t.amountIn) : Money.zero(row.currency))
+              .subtract(t.fromPocketId === row.id ? amount(t.amountOut) : Money.zero(row.currency)),
+          Money.of(row.initialBalance.toFixed(2), row.currency),
+        );
+      });
+      months.push({
+        period,
+        values: existing.map((row) => balances.get(row.id) ?? Money.zero(row.currency)),
+        invested,
+        rates: await this.rates.historicalTable(user.valuationRate, day),
+      });
+    }
+    const live = await this.overview(userId, query.accountId);
+    const points = portfolioHistory(months, base).map((point) => ({
+      period: point.period,
+      value: point.value.toString(),
+      invested: point.invested.toString(),
+    }));
+    return {
+      currency: base,
+      points: [
+        ...points,
+        { period: current as string, value: live.base.value, invested: live.base.invested },
+      ],
+    };
+  }
+
+  private portfolioWhere(userId: string, accountId?: string): Prisma.PocketWhereInput {
+    return {
       userId,
       kind: 'INVESTMENT',
       archivedAt: null,
       account: { archivedAt: null },
-    });
+      ...(accountId ? { accountId } : {}),
+    };
+  }
+
+  private async assertAccount(userId: string, accountId: string): Promise<void> {
+    const account = await this.prisma.account.findFirst({ where: { id: accountId, userId } });
+    if (!account) throw AppException.notFound('Account not found');
   }
 
   /** One investment pocket as GET /investments shows it (also archived), for its detail. */
@@ -154,7 +242,8 @@ export class InvestmentsService {
 
     const totals = new Map<Currency, ReturnType<typeof emptyTotals>>();
     const base = emptyTotals(baseCode);
-    const byInstrument = new Map<string, Money>();
+    const positions: PortfolioPosition[] = [];
+    const byAccountTotals = new Map<string, ReturnType<typeof emptyTotals>>();
     const accounts: Investments['accounts'] = [];
 
     for (const row of rows) {
@@ -199,6 +288,8 @@ export class InvestmentsService {
         },
         pricing,
         lastValuation: last ? toValuationDto(last) : null,
+        weight: '0.0000',
+        baseValue: toBase(value).toString(),
       };
       let group = accounts.find((a) => a.id === row.account.id);
       if (!group) {
@@ -215,11 +306,23 @@ export class InvestmentsService {
       base.invested = base.invested.add(toBase(summary.investedNet));
       base.value = base.value.add(toBase(value));
       base.yield = base.yield.add(toBase(yieldAmount));
-      const instrument = row.instrument ?? 'OTHER';
-      byInstrument.set(
-        instrument,
-        (byInstrument.get(instrument) ?? Money.zero(user.baseCurrency)).add(toBase(value)),
-      );
+      const perAccount = byAccountTotals.get(row.account.id) ?? emptyTotals(baseCode);
+      byAccountTotals.set(row.account.id, perAccount);
+      perAccount.invested = perAccount.invested.add(toBase(summary.investedNet));
+      perAccount.yield = perAccount.yield.add(toBase(yieldAmount));
+      positions.push({
+        id: row.id,
+        accountId: row.account.id,
+        instrument: row.instrument ?? 'OTHER',
+        value,
+      });
+    }
+
+    // INV-17: weights and composition in the base currency with today's rates.
+    const breakdown = portfolioBreakdown(positions, baseCode, rates);
+    const weights = new Map(breakdown.positions.map((share) => [share.key, share.weight]));
+    for (const pocket of accounts.flatMap((account) => account.pockets)) {
+      pocket.weight = weights.get(pocket.id) ?? '0.0000';
     }
 
     // "Valores cargados a mano": the automatic ones have their own date (INV-11).
@@ -240,16 +343,30 @@ export class InvestmentsService {
       base: {
         currency: baseCode,
         ...totalsDto(base),
-        yieldRate: base.invested.amount.greaterThan(0)
-          ? base.yield.amount.dividedBy(base.invested.amount).toFixed(4, Decimal.ROUND_HALF_UP)
-          : null,
-        byInstrument: [...byInstrument.entries()]
-          .filter(([, value]) => value.amount.greaterThan(0))
-          .sort(([, a], [, b]) => b.compare(a))
-          .map(([instrument, value]) => ({
-            instrument: instrument as InvestmentPocket['instrument'] & string,
-            value: value.toString(),
-          })),
+        yieldRate: rateOf(base.yield, base.invested),
+        byInstrument: breakdown.byInstrument.map((share) => ({
+          instrument: share.key,
+          value: share.value.toString(),
+          weight: share.weight,
+        })),
+        byCurrency: breakdown.byCurrency.map((share) => ({
+          currency: share.key,
+          value: share.value.toString(),
+          weight: share.weight,
+        })),
+        byAccount: breakdown.byAccount.map((share) => {
+          const sums = byAccountTotals.get(share.key) ?? emptyTotals(baseCode);
+          return {
+            accountId: share.key,
+            name: accounts.find((account) => account.id === share.key)?.name ?? '',
+            value: share.value.toString(),
+            weight: share.weight,
+            invested: sums.invested.toString(),
+            yield: sums.yield.toString(),
+            yieldRate: rateOf(sums.yield, sums.invested),
+          };
+        }),
+        unvalued: breakdown.unvalued,
       },
       lastValuationDate,
       overdue: this.isOverdue(manual),
