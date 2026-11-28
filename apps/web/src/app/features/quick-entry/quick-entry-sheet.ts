@@ -1,4 +1,4 @@
-import { DialogRef } from '@angular/cdk/dialog';
+import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -53,6 +53,7 @@ import {
   PlSheet,
 } from '@platin/web-ui';
 import { AuthService } from '../../core/auth/auth.service';
+import type { QuickEntryData } from './quick-entry-launcher';
 import { errorMessage } from '../../core/errors';
 import { Today } from '../../core/today';
 import { AccountsStore } from '../accounts/accounts.store';
@@ -412,6 +413,7 @@ type Direction = 'INVEST' | 'REDEEM';
 export class QuickEntrySheet {
   protected readonly texts = QUICK_ENTRY_TEXTS;
   protected readonly ref = inject(DialogRef);
+  private readonly data = inject<QuickEntryData | null>(DIALOG_DATA, { optional: true });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly today = inject(Today);
   protected readonly accountsStore = inject(AccountsStore);
@@ -588,6 +590,13 @@ export class QuickEntrySheet {
   });
 
   constructor() {
+    // "Editar" of an agent's proposal (AGT-04): the form with its data, as if it had been written.
+    const prefill = this.data?.draft;
+    if (prefill) {
+      this.applyDraft(prefill, this.data?.pocketId ?? null);
+      // The type effect runs after this and would reset the category: keep it for it.
+      this.nextCategory = prefill.categoryId;
+    }
     // Preselect the last used account (or the first one) once accounts load.
     effect(() => {
       const balances = this.pockets().filter((p) => p.kind === 'AVAILABLE');

@@ -12,6 +12,8 @@ export const LAYOUT_TEXTS = {
     more: 'Más',
     add: 'Cargar movimiento',
     addShort: 'Cargar',
+    /** Iteration 17. */
+    agent: 'Agente',
     accounts: 'Cuentas',
     commitments: 'Compromisos',
     savings: 'Ahorros e inversiones',

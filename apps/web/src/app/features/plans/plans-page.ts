@@ -145,6 +145,7 @@ export class PlansPage {
       plan.limits.investments
         ? PLANS_TEXTS.investmentsIncluded
         : PLANS_TEXTS.investmentsNotIncluded,
+      ...(plan.limits.agent ? [PLANS_TEXTS.agentIncluded(plan.limits.maxAgentMessagesPerDay)] : []),
       PLANS_TEXTS.messageLoading,
     ];
   }

@@ -13,6 +13,6 @@ import { TextEntryService } from './text-entry.service';
   imports: [SettingsModule],
   controllers: [TextEntryController, AliasesController, MerchantRulesController],
   providers: [AliasesService, MerchantRulesService, TextEntryService],
-  exports: [MerchantRulesService, TextEntryService],
+  exports: [MerchantRulesService, TextEntryService, AliasesService],
 })
 export class TextEntryModule {}

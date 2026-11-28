@@ -11,7 +11,10 @@ const limits = (overrides: Partial<PublicPlan['limits']> = {}): PublicPlan['limi
   maxGoals: 1,
   maxFixed: 5,
   maxFeedMovementsPerDay: 1,
+  maxAgentMessagesPerDay: 0,
+  maxAgentImportsPerMonth: 0,
   investments: false,
+  agent: false,
   ...overrides,
 });
 

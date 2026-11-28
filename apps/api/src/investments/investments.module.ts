@@ -21,6 +21,6 @@ import { InvestmentsService } from './investments.service';
     HoldingAdjustmentsController,
   ],
   providers: [InvestmentsService, InvestmentPricingService, HoldingsService],
-  exports: [InvestmentsService],
+  exports: [InvestmentsService, HoldingsService],
 })
 export class InvestmentsModule {}

@@ -7,5 +7,6 @@ import { MovementsService } from './movements.service';
   imports: [AccountsModule],
   controllers: [MovementsController, PocketMovementsController],
   providers: [MovementsService],
+  exports: [MovementsService],
 })
 export class MovementsModule {}

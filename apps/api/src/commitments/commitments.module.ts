@@ -28,6 +28,6 @@ export class TodayRates extends CommitmentsRateSource {
     CommitmentsInputBuilder,
     { provide: CommitmentsRateSource, useClass: TodayRates },
   ],
-  exports: [CommitmentsInputBuilder],
+  exports: [CommitmentsInputBuilder, CommitmentsService],
 })
 export class CommitmentsModule {}

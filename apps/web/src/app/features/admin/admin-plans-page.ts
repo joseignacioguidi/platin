@@ -8,13 +8,14 @@ import {
   signal,
 } from '@angular/core';
 import type { AdminPlan, PlanLimitsDto } from '@platin/contracts';
+import type { PlanFeature } from '@platin/domain';
 import { PlButton, PlErrorState, PlSkeleton } from '@platin/web-ui';
 import { errorMessage } from '../../core/errors';
 import { FormField, INPUT_CLASS } from '../../core/forms/form-field';
 import { AdminApi } from './admin.api';
 import { ADMIN_TEXTS } from './admin.texts';
 
-type LimitKey = Exclude<keyof PlanLimitsDto, 'investments'>;
+type LimitKey = Exclude<keyof PlanLimitsDto, PlanFeature>;
 const LIMIT_KEYS: LimitKey[] = [
   'maxAccounts',
   'maxPockets',
@@ -22,6 +23,8 @@ const LIMIT_KEYS: LimitKey[] = [
   'maxGoals',
   'maxFixed',
   'maxFeedMovementsPerDay',
+  'maxAgentMessagesPerDay',
+  'maxAgentImportsPerMonth',
 ];
 const T = ADMIN_TEXTS.plans;
 
@@ -99,6 +102,15 @@ const T = ADMIN_TEXTS.plans;
         <input
           type="checkbox"
           class="size-5 accent-brand"
+          [checked]="agent()"
+          (change)="agent.set(checked($event))"
+        />
+        {{ t.agent }}
+      </label>
+      <label class="flex min-h-11 cursor-pointer items-center gap-3">
+        <input
+          type="checkbox"
+          class="size-5 accent-brand"
           [checked]="isPublic()"
           (change)="isPublic.set(checked($event))"
         />
@@ -169,8 +181,11 @@ export class AdminPlanForm implements OnInit {
     maxGoals: '',
     maxFixed: '',
     maxFeedMovementsPerDay: '',
+    maxAgentMessagesPerDay: '',
+    maxAgentImportsPerMonth: '',
   });
   protected readonly investments = signal(false);
+  protected readonly agent = signal(false);
   protected readonly isPublic = signal(true);
   protected readonly sortOrder = signal('0');
   protected readonly saving = signal(false);
@@ -188,6 +203,7 @@ export class AdminPlanForm implements OnInit {
       ) as Record<LimitKey, string>,
     );
     this.investments.set(plan.limits.investments);
+    this.agent.set(plan.limits.agent);
     this.isPublic.set(plan.isPublic);
     this.sortOrder.set(String(plan.sortOrder));
   }
@@ -242,7 +258,10 @@ export class AdminPlanForm implements OnInit {
   }
 
   private parseLimits(): PlanLimitsDto | null {
-    const result: Partial<PlanLimitsDto> = { investments: this.investments() };
+    const result: Partial<PlanLimitsDto> = {
+      investments: this.investments(),
+      agent: this.agent(),
+    };
     for (const key of LIMIT_KEYS) {
       const raw = this.limits()[key].trim();
       if (raw === '') {
@@ -364,6 +383,12 @@ export class AdminPlansPage implements OnInit {
     const parts = LIMIT_KEYS.map(
       (key) => `${T.limitNames[key].split(' ')[0]} ${plan.limits[key] ?? '∞'}`,
     );
-    return [...parts, plan.limits.investments ? T.investments : ''].filter(Boolean).join(' · ');
+    return [
+      ...parts,
+      plan.limits.investments ? T.investments : '',
+      plan.limits.agent ? T.agent : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
 }

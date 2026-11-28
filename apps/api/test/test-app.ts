@@ -8,6 +8,7 @@ import { PRICE_PROVIDERS, type PriceProvider } from '../src/prices/price-provide
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RateProvider } from '../src/rates/rate-provider';
 import { TelegramClient } from '../src/telegram/telegram-client';
+import { LLM_CLIENT, type LlmClient } from '../src/agent/llm/llm-client';
 import { FakeRateProvider } from './fake-rates';
 import { loadTestEnv } from './test-env';
 
@@ -27,6 +28,8 @@ export interface TestAppOptions {
   feedProviders?: AccountFeedProvider[];
   /** Investment price sources (none by default: tests never call the real ones). */
   priceProviders?: PriceProvider[];
+  /** The agent's model (none by default: the agent is off, as without AGENT_LLM_API_KEY). */
+  llmClient?: LlmClient;
 }
 
 /** Boots the real AppModule against the test database. */
@@ -41,7 +44,9 @@ export async function createTestApp(
     .overrideProvider(RateProvider)
     .useValue(rates)
     .overrideProvider(PRICE_PROVIDERS)
-    .useValue(options.priceProviders ?? []);
+    .useValue(options.priceProviders ?? [])
+    .overrideProvider(LLM_CLIENT)
+    .useValue(options.llmClient ?? null);
   if (options.telegramClient) {
     builder = builder.overrideProvider(TelegramClient).useValue(options.telegramClient);
   }
@@ -76,7 +81,10 @@ export const UNLIMITED = {
   maxGoals: null,
   maxFixed: null,
   maxFeedMovementsPerDay: null,
+  maxAgentMessagesPerDay: null,
+  maxAgentImportsPerMonth: null,
   investments: true,
+  agent: true,
 };
 
 /**

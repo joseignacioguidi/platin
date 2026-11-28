@@ -20,3 +20,4 @@ export * from './lib/text-entry';
 export * from './lib/telegram';
 export * from './lib/onboarding';
 export * from './lib/feeds';
+export * from './lib/agent';

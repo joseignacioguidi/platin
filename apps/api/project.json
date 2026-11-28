@@ -58,6 +58,14 @@
         "cwd": "apps/api"
       }
     },
+    "agent-eval": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node --env-file-if-exists=../../.env ../../dist/apps/api/main.js --task=agent-eval --dir=scripts/agent-eval",
+        "cwd": "apps/api"
+      }
+    },
     "mp-probe": {
       "executor": "nx:run-commands",
       "options": {

@@ -60,6 +60,9 @@ export const PLANS_TEXTS = {
   },
   investmentsIncluded: 'Inversiones incluidas',
   investmentsNotIncluded: 'Sin inversiones',
+  /** Iteration 17: the agent, with its daily messages when limited. */
+  agentIncluded: (perDay: number | null) =>
+    perDay === null ? 'Agente de IA' : `Agente de IA (${perDay} mensajes por día)`,
   /** LAN-03: loading by message is in every plan. */
   messageLoading: 'Carga por mensaje (Telegram)',
   askAnother: 'Pedir otro plan',

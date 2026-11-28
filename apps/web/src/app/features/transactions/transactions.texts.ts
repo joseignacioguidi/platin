@@ -1,5 +1,7 @@
 export const TRANSACTIONS_TEXTS = {
   viaTelegram: 'Telegram',
+  /** Created from a proposal of the agent (iteration 17). */
+  viaAgent: 'Agente',
   viaMercadoPago: 'Mercado Pago',
   title: 'Movimientos',
   search: 'Buscar',
