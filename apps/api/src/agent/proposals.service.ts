@@ -1,8 +1,10 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import {
+  agentReviewSchema,
   proposalItemStatusSchema,
   proposalItemViewSchema,
   type AgentProposal,
+  type AgentReview,
   type UpdateProposalItemRequest,
 } from '@platin/contracts';
 import {
@@ -68,12 +70,18 @@ export class ProposalsService {
    * The items of one answer become a proposal. Writing again replaces the open one of the
    * conversation ("no, con la visa"): the previous one is cancelled.
    */
-  async create(userId: string, conversationId: string, items: DraftItem[]): Promise<ProposalRow> {
+  async create(
+    userId: string,
+    conversationId: string,
+    items: DraftItem[],
+    review: AgentReview | null = null,
+    uploadId: string | null = null,
+  ): Promise<ProposalRow> {
     const stored: StoredItem[] = items.map((item) => ({
       id: item.id,
       tool: item.tool,
       input: item.input,
-      checked: !item.view.missingCategory,
+      checked: (item.checked ?? true) && !item.view.missingCategory,
       status: 'PENDING',
       view: item.view,
       error: null,
@@ -88,10 +96,17 @@ export class ProposalsService {
           userId,
           conversationId,
           items: stored as unknown as Prisma.InputJsonValue,
+          review: (review ?? undefined) as unknown as Prisma.InputJsonValue | undefined,
           expiresAt: new Date(this.clock.now().getTime() + AGENT_PROPOSAL_TTL_MS),
         },
       }),
     ]);
+    if (uploadId) {
+      await this.prisma.agentUpload.updateMany({
+        where: { id: uploadId, userId },
+        data: { proposalId: proposal.id },
+      });
+    }
     return proposal;
   }
 
@@ -117,6 +132,7 @@ export class ProposalsService {
       undoUntil: undoable
         ? new Date((row.confirmedAt as Date).getTime() + AGENT_UNDO_WINDOW_MS).toISOString()
         : null,
+      review: this.review(row),
     };
   }
 
@@ -157,6 +173,7 @@ export class ProposalsService {
           },
         });
       });
+      await this.discardFiles(id);
       return this.toDto(saved);
     } catch (error) {
       if (failing && (error instanceof AppException || error instanceof z.ZodError)) {
@@ -195,9 +212,17 @@ export class ProposalsService {
 
   async cancel(userId: string, id: string): Promise<AgentProposal> {
     await this.open(userId, id);
-    return this.toDto(
-      await this.prisma.agentProposal.update({ where: { id }, data: { status: 'CANCELLED' } }),
-    );
+    const saved = await this.prisma.agentProposal.update({
+      where: { id },
+      data: { status: 'CANCELLED' },
+    });
+    await this.discardFiles(id);
+    return this.toDto(saved);
+  }
+
+  /** "Se procesan y se borran": confirmed or cancelled, only the file's hash stays (IMP-05). */
+  private async discardFiles(proposalId: string): Promise<void> {
+    await this.prisma.agentUpload.updateMany({ where: { proposalId }, data: { data: null } });
   }
 
   /**
@@ -252,8 +277,21 @@ export class ProposalsService {
     }
   }
 
-  /** A new movement with the category the person chose (AGT-06). */
+  /** A new movement with the category the person chose (AGT-06), or the closing's adjustment. */
   private async withCategory(userId: string, item: StoredItem, categoryId: string): Promise<StoredItem> {
+    if (item.tool === 'cerrar_resumen') {
+      await this.prisma.category.findFirstOrThrow({
+        where: { id: categoryId, userId, archivedAt: null, kind: 'EXPENSE' },
+      }).catch(() => {
+        throw AppException.notFound('Category not found');
+      });
+      return {
+        ...item,
+        input: { ...(item.input as Record<string, unknown>), adjustmentCategoryId: categoryId },
+        checked: true,
+        view: { ...item.view, missingCategory: false, categoryId },
+      };
+    }
     if (item.tool !== 'crear_movimiento') {
       throw new AppException('VALIDATION_FAILED', HttpStatus.BAD_REQUEST, 'Only new movements take a category');
     }
@@ -319,6 +357,12 @@ export class ProposalsService {
 
   private items(row: ProposalRow): StoredItem[] {
     return z.array(storedItemSchema).parse(row.items);
+  }
+
+  private review(row: ProposalRow): AgentReview | null {
+    if (!row.review) return null;
+    const parsed = agentReviewSchema.safeParse(row.review);
+    return parsed.success ? parsed.data : null;
   }
 
   private results(row: ProposalRow): AgentResult[] {

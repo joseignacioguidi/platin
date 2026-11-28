@@ -40,7 +40,6 @@ import {
   categoryByMerchantRules,
   compareDates,
   type Currency,
-  formatMoney,
   isCardCurrency,
   Money,
   parseLocalDate,
@@ -97,8 +96,9 @@ const AFFECTS = {
   category: ['categories', 'text-entry'],
 };
 
+/** Amounts in a detail go as a token: the web shows them with pl-money ("ocultar montos"). */
 const money = (amount: string, currency: Currency) =>
-  formatMoney(Money.of(amount, currency), { decimals: 'auto' });
+  `{{money:${Money.of(amount, currency).toString()}:${currency}}}`;
 
 /** Shorthand for an item without an amount nor a quick-entry draft. */
 function view(
@@ -113,6 +113,7 @@ function view(
     details: details.filter((detail): detail is string => !!detail),
     missingCategory: false,
     categoryKind: null,
+    categoryId: null,
     draft: null,
     affects,
   };
@@ -325,7 +326,7 @@ export class ActionTools {
       categoryName ?? T.noCategory,
       sourceName,
       input.installments > 1
-        ? T.installments(input.installments, formatMoney(each, { decimals: 'auto' }), input.startInstallment)
+        ? T.installments(input.installments, money(each.toString(), input.currency), input.startInstallment)
         : null,
       input.date === today
         ? T.today
@@ -342,6 +343,7 @@ export class ActionTools {
       details: details.filter((detail): detail is string => !!detail),
       missingCategory: input.categoryId === null,
       categoryKind: input.type,
+      categoryId: input.categoryId,
       // "Editar" (AGT-04): the quick entry with these data. Started purchases go by their form.
       draft:
         input.startInstallment > 1 || input.amountIs === 'INSTALLMENT'

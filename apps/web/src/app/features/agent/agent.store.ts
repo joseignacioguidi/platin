@@ -15,6 +15,7 @@ import {
   type AgentProposal,
   type AgentStatus,
   type AgentStreamEvent,
+  type AgentUpload,
 } from '@platin/contracts';
 import { firstValueFrom } from 'rxjs';
 import { API } from '../../core/api';
@@ -177,12 +178,19 @@ export class AgentStore {
     this.bus.invalidate(...([...keys] as DataKey[]));
   }
 
+  /** IMP-01/06: the file goes first; the message carries its id. */
+  upload(file: File): Promise<AgentUpload> {
+    const body = new FormData();
+    body.append('file', file, file.name);
+    return firstValueFrom(this.http.post<AgentUpload>(`${API}/agent/uploads`, body));
+  }
+
   /** AGT-02: sends a message and reads the answer as it arrives. */
-  send(text: string): Promise<void> {
+  send(text: string, upload: AgentUpload | null = null): Promise<void> {
     const content = text.trim();
     if (!content || this.sending()) return Promise.resolve();
     this.error.set(null);
-    this.messages.update((list) => [...list, localMessage(content)]);
+    this.messages.update((list) => [...list, localMessage(content, upload)]);
     this.pending.set({ text: '', tool: null });
     const id = this.conversationId() ?? 'new';
     let handled = 0;
@@ -196,7 +204,7 @@ export class AgentStore {
       this.http
         .post(
           `${API}/agent/conversations/${id}/messages`,
-          { text: content },
+          upload ? { text: content, uploadId: upload.id } : { text: content },
           { observe: 'events', reportProgress: true, responseType: 'text' },
         )
         .subscribe({
@@ -244,12 +252,12 @@ export class AgentStore {
   }
 }
 
-function localMessage(content: string): AgentMessage {
+function localMessage(content: string, upload: AgentUpload | null): AgentMessage {
   return {
     id: `local-${Date.now()}`,
     role: 'USER',
     content,
-    blocks: [],
+    blocks: upload ? [{ kind: 'file', fileName: upload.fileName, uploadId: upload.id }] : [],
     proposal: null,
     createdAt: new Date().toISOString(),
   };

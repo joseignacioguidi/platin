@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LucideArrowRight } from '@lucide/angular';
+import { LucideArrowRight, LucideFileText } from '@lucide/angular';
 import type { AgentMessage } from '@platin/contracts';
 import { parseLocalDate } from '@platin/domain';
 import { formatDate, PlMoney } from '@platin/web-ui';
@@ -10,11 +10,19 @@ import { ProposalCard } from './proposal-card';
 /** One message of the conversation: its text, tables, links and options (AGT-02, 03, 06). */
 @Component({
   selector: 'pl-agent-message',
-  imports: [PlMoney, RouterLink, LucideArrowRight, ProposalCard],
+  imports: [PlMoney, RouterLink, LucideArrowRight, LucideFileText, ProposalCard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-2' },
   template: `
     @if (message().role === 'USER') {
+      @for (block of message().blocks; track $index) {
+        @if (block.kind === 'file') {
+          <p class="ml-auto flex max-w-[85%] items-center gap-2 rounded-2xl border border-line px-3 py-2 text-sm">
+            <svg lucideFileText [size]="16" aria-hidden="true"></svg>
+            <span class="truncate">{{ block.fileName }}</span>
+          </p>
+        }
+      }
       <p
         class="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-brand-soft px-4 py-2.5 text-[15px] whitespace-pre-wrap"
       >

@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Res,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   agentActivationRequestSchema,
   agentConversationParamSchema,
@@ -6,7 +18,9 @@ import {
   agentConversationSummarySchema,
   agentSendRequestSchema,
   agentStatusSchema,
+  agentUploadSchema,
   idParamSchema,
+  type AgentUpload,
   type AgentConversation,
   type AgentConversationSummary,
   type AgentStatus,
@@ -16,6 +30,7 @@ import type { Response } from 'express';
 import { createZodDto, ZodSerializerDto } from 'nestjs-zod';
 import { AuthUser, CurrentUser } from '../common/current-user.decorator';
 import { AgentService } from './agent.service';
+import { MAX_UPLOAD_BYTES, type UploadedFile as File, UploadsService } from './uploads.service';
 
 class StatusDto extends createZodDto(agentStatusSchema) {}
 class ActivationDto extends createZodDto(agentActivationRequestSchema) {}
@@ -24,11 +39,15 @@ class ConversationDto extends createZodDto(agentConversationSchema) {}
 class ConversationParamDto extends createZodDto(agentConversationParamSchema) {}
 class SendDto extends createZodDto(agentSendRequestSchema) {}
 class IdParamDto extends createZodDto(idParamSchema) {}
+class UploadDto extends createZodDto(agentUploadSchema) {}
 
 /** The agent (iteration 17). Everything but the status needs the plan and the consent. */
 @Controller('agent')
 export class AgentController {
-  constructor(private readonly agent: AgentService) {}
+  constructor(
+    private readonly agent: AgentService,
+    private readonly uploads: UploadsService,
+  ) {}
 
   @Get('status')
   @ZodSerializerDto(StatusDto)
@@ -75,6 +94,18 @@ export class AgentController {
     await this.agent.removeAll(user.id);
   }
 
+  /** IMP-01/06: a statement (PDF or photo) or a broker's file (CSV, XLSX), up to 10 MB. */
+  @Post('uploads')
+  @ZodSerializerDto(UploadDto)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
+  async upload(
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file: File | undefined,
+  ): Promise<AgentUpload> {
+    await this.agent.assertReady(user.id);
+    return this.uploads.create(user.id, file);
+  }
+
   /**
    * AGT-02: the answer as server-sent events. The checks (plan, consent, daily limit) run first
    * and fail as a normal Problem Details response; after that, errors arrive as an event.
@@ -86,7 +117,7 @@ export class AgentController {
     @Body() body: SendDto,
     @Res() res: Response,
   ): Promise<void> {
-    const turn = await this.agent.start(user.id, params.id, body.text);
+    const turn = await this.agent.start(user.id, params.id, body.text, body.uploadId);
     res.status(200);
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');

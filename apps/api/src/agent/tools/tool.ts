@@ -1,4 +1,4 @@
-import type { AgentBlock, ProposalItemView } from '@platin/contracts';
+import type { AgentBlock, AgentReview, ProposalItemView } from '@platin/contracts';
 import type { AgentResult, LocalDate } from '@platin/domain';
 import type { Prisma } from '../../generated/prisma/client';
 import { z } from 'zod';
@@ -15,6 +15,10 @@ export interface ToolContext {
   blocks: AgentBlock[];
   /** The items the action tools added in this turn (AGT-04, 05). */
   items: DraftItem[];
+  /** IMP-02/07: the review table of a file imported in this turn. */
+  review: AgentReview | null;
+  /** The file that review comes from. */
+  uploadId: string | null;
 }
 
 /** An item prepared by an action tool: what to run when confirming and how to show it. */
@@ -27,6 +31,8 @@ export interface PreparedAction {
 export interface DraftItem extends PreparedAction {
   id: string;
   tool: string;
+  /** Unchecked from the start ("Para revisar"); by default, checked unless it lacks a category. */
+  checked?: boolean;
 }
 
 /** Read tools run at once and their result goes back to the model. */

@@ -23,3 +23,4 @@ export * from './lib/merchant-rules';
 export * from './lib/onboarding';
 export * from './lib/account-feed';
 export * from './lib/agent-proposals';
+export * from './lib/statement-import';

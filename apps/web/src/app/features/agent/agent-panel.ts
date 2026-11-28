@@ -9,7 +9,14 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { LucideSendHorizontal, LucideSparkles, LucideSquarePen, LucideX } from '@lucide/angular';
+import {
+  LucidePaperclip,
+  LucideSendHorizontal,
+  LucideSparkles,
+  LucideSquarePen,
+  LucideX,
+} from '@lucide/angular';
+import type { AgentUpload } from '@platin/contracts';
 import { PlButton } from '@platin/web-ui';
 import { errorMessage } from '../../core/errors';
 import { AgentMessageView } from './agent-message';
@@ -29,6 +36,7 @@ import { AGENT_TEXTS } from './agent.texts';
     LucideSquarePen,
     LucideX,
     LucideSendHorizontal,
+    LucidePaperclip,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col' },
@@ -145,10 +153,55 @@ import { AGENT_TEXTS } from './agent.texts';
         }
       </div>
 
+      @if (attachment(); as file) {
+        <div class="flex items-center gap-2 border-t border-line-soft px-4 pt-2 text-sm">
+          <svg lucidePaperclip [size]="16" aria-hidden="true"></svg>
+          <span class="min-w-0 flex-1 truncate">{{ file.fileName }}</span>
+          <button
+            plButton="ghost"
+            size="icon"
+            type="button"
+            [attr.aria-label]="t.removeAttachment(file.fileName)"
+            (click)="attachment.set(null)"
+          >
+            <svg lucideX [size]="16" aria-hidden="true"></svg>
+          </button>
+        </div>
+      } @else if (uploading()) {
+        <p class="border-t border-line-soft px-4 pt-2 text-sm text-muted" role="status">
+          {{ t.uploading }}
+        </p>
+      }
+      @if (uploadError()) {
+        <p class="mx-3 mt-2 rounded-xl bg-expense-soft px-3 py-2 text-sm" role="alert">
+          {{ uploadError() }}
+        </p>
+      }
       <form
         class="flex items-end gap-2 border-t border-line-soft px-3 py-2"
+        [class.border-t-0]="attachment() || uploading()"
         (submit)="$event.preventDefault(); send(draft())"
       >
+        <input
+          #fileInput
+          type="file"
+          class="sr-only"
+          tabindex="-1"
+          accept=".pdf,image/jpeg,image/png,image/webp,.csv,.xlsx,.xls"
+          [attr.aria-label]="t.attach"
+          (change)="attach($event)"
+        />
+        <button
+          plButton="ghost"
+          size="icon"
+          type="button"
+          [attr.aria-label]="t.attach"
+          [attr.title]="t.attachHint"
+          [disabled]="uploading() || store.sending() || store.atLimit()"
+          (click)="fileInput.click()"
+        >
+          <svg lucidePaperclip [size]="20" aria-hidden="true"></svg>
+        </button>
         <label class="sr-only" for="agent-input">{{ t.placeholder }}</label>
         <textarea
           id="agent-input"
@@ -167,7 +220,7 @@ import { AGENT_TEXTS } from './agent.texts';
           size="icon"
           type="submit"
           [attr.aria-label]="t.send"
-          [disabled]="!draft().trim() || store.sending() || store.atLimit()"
+          [disabled]="(!draft().trim() && !attachment()) || store.sending() || store.atLimit()"
         >
           <svg lucideSendHorizontal [size]="20" aria-hidden="true"></svg>
         </button>
@@ -187,6 +240,10 @@ export class AgentPanel {
   protected readonly draft = signal('');
   protected readonly activating = signal(false);
   protected readonly activationError = signal<string | null>(null);
+  /** IMP-01/06: the file uploaded for the next message. */
+  protected readonly attachment = signal<AgentUpload | null>(null);
+  protected readonly uploading = signal(false);
+  protected readonly uploadError = signal<string | null>(null);
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
 
   protected readonly usageText = computed(() => {
@@ -219,9 +276,28 @@ export class AgentPanel {
   }
 
   protected send(text: string): void {
-    if (!text.trim()) return;
+    const file = this.attachment();
+    const content = text.trim() || (file ? this.t.importText : '');
+    if (!content) return;
     this.draft.set('');
-    void this.store.send(text);
+    this.attachment.set(null);
+    void this.store.send(content, file);
+  }
+
+  protected async attach(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.uploading.set(true);
+    this.uploadError.set(null);
+    try {
+      this.attachment.set(await this.store.upload(file));
+    } catch (error) {
+      this.uploadError.set(this.t.uploadErrors[problemCode(error)] ?? errorMessage(error));
+    } finally {
+      this.uploading.set(false);
+    }
   }
 
   /** Enter sends; Shift+Enter breaks the line. */
@@ -239,4 +315,9 @@ export class AgentPanel {
   protected value(event: Event): string {
     return (event.target as HTMLTextAreaElement).value;
   }
+}
+
+function problemCode(error: unknown): string {
+  const body = (error as { error?: { code?: unknown } })?.error;
+  return typeof body?.code === 'string' ? body.code : '';
 }

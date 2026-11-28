@@ -24,6 +24,7 @@ const proposal = (overrides: Partial<AgentProposal> = {}): AgentProposal => ({
         details: ['Supermercado', 'Efectivo', 'hoy'],
         missingCategory: false,
         categoryKind: 'EXPENSE',
+        categoryId: null,
         draft: null,
         affects: ['movements', 'dashboard'],
       },
@@ -32,6 +33,7 @@ const proposal = (overrides: Partial<AgentProposal> = {}): AgentProposal => ({
   expiresAt: '2026-12-01T17:00:00.000Z',
   confirmedAt: null,
   undoUntil: null,
+  review: null,
   ...overrides,
 });
 

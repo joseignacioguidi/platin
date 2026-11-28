@@ -63,6 +63,7 @@ export async function deleteFinancialData(
   // Iteration 17: the agent's conversations point to what is being deleted. Its usage stays, so
   // starting over does not reset the daily limit.
   await tx.agentConversation.deleteMany({ where });
+  await tx.agentUpload.deleteMany({ where });
   // Iteration 14: "Empezar de cero" disconnects Mercado Pago, because it deletes its account.
   const connections = await tx.feedConnection.findMany({ where, select: { id: true } });
   await tx.feedSkippedMovement.deleteMany({

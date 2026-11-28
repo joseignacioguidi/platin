@@ -14,7 +14,9 @@ import { messageForCode } from '../../core/errors';
 import { Today } from '../../core/today';
 import { CategoriesStore } from '../categories/categories.store';
 import { QuickEntryLauncher } from '../quick-entry/quick-entry-launcher';
+import { AgentInline } from './agent-inline';
 import { AgentStore } from './agent.store';
+import { StatementReview } from './statement-review';
 import { AGENT_TEXTS } from './agent.texts';
 
 /** The rule BOT-03 offers after choosing a category: the first word of the reason. */
@@ -30,7 +32,7 @@ interface RuleOffer {
  */
 @Component({
   selector: 'pl-proposal-card',
-  imports: [PlButton, PlMoney, PlCategorySelect],
+  imports: [PlButton, PlMoney, PlCategorySelect, AgentInline, StatementReview],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -39,8 +41,17 @@ interface RuleOffer {
       class="flex flex-col gap-3 rounded-2xl border border-line p-3"
       [attr.aria-label]="t.title"
     >
+      @if (p.review; as review) {
+        <pl-statement-review
+          [review]="review"
+          [proposal]="p"
+          [busy]="busy()"
+          (toggled)="setChecked($event.item, $event.checked)"
+          (category)="setCategory($event.item, $event.categoryId)"
+        />
+      }
       <ul class="flex flex-col divide-y divide-line-soft">
-        @for (item of p.items; track item.id) {
+        @for (item of listed(); track item.id) {
           <li class="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0">
             <div class="flex items-start gap-3">
               @if (open() && item.status === 'PENDING') {
@@ -64,7 +75,7 @@ interface RuleOffer {
                     />
                   }
                 </span>
-                <span class="text-sm text-muted">{{ item.view.details.join(' · ') }}</span>
+                <pl-agent-inline class="text-sm text-muted" [text]="item.view.details.join(' · ')" />
                 @if (item.status !== 'PENDING') {
                   <span class="text-xs font-semibold text-muted">{{ t.itemStatus[item.status] }}</span>
                 }
@@ -162,6 +173,12 @@ export class ProposalCard {
   private readonly now = signal(Date.now());
 
   protected readonly open = computed(() => this.proposal().status === 'OPEN');
+  /** With a review table (IMP-02), its rows are the items; the list shows the rest (the closing). */
+  protected readonly listed = computed(() => {
+    const proposal = this.proposal();
+    const inTable = new Set(proposal.review?.lines.map((line) => line.itemId) ?? []);
+    return proposal.items.filter((item) => !inTable.has(item.id));
+  });
   protected readonly checkedCount = computed(
     () => this.proposal().items.filter((item) => item.status === 'PENDING' && item.checked).length,
   );
@@ -181,7 +198,10 @@ export class ProposalCard {
   }
 
   protected toggle(item: ProposalItem, event: Event): void {
-    const checked = (event.target as HTMLInputElement).checked;
+    this.setChecked(item, (event.target as HTMLInputElement).checked);
+  }
+
+  protected setChecked(item: ProposalItem, checked: boolean): void {
     void this.run(() => this.store.updateItem(this.proposal(), item.id, { checked }));
   }
 

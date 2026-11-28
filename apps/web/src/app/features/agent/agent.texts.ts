@@ -12,6 +12,18 @@ export const AGENT_TEXTS = {
   ],
   placeholder: 'Escribí tu pregunta',
   send: 'Enviar',
+  attach: 'Adjuntar un resumen de tarjeta o la tenencia de un broker',
+  removeAttachment: (name: string) => `Quitar ${name}`,
+  uploading: 'Subiendo…',
+  /** The text when only a file is sent. */
+  importText: 'Importá este archivo',
+  attachHint: 'Resumen de tarjeta (PDF o foto) o tenencia de un broker (CSV o XLSX), hasta 10 MB.',
+  uploadErrors: {
+    XLS_NOT_SUPPORTED: 'Ese Excel es del formato viejo (XLS). Guardalo como XLSX o CSV y subilo de nuevo.',
+    FILE_TYPE_NOT_SUPPORTED: 'Subí un PDF, una foto, un CSV o un XLSX.',
+    FILE_TOO_LARGE: 'El archivo pesa más de 10 MB.',
+    PAYLOAD_TOO_LARGE: 'El archivo pesa más de 10 MB.',
+  } as Record<string, string>,
   you: 'Vos',
   agent: 'Agente',
   thinking: 'Pensando…',
@@ -53,6 +65,33 @@ export const AGENT_TEXTS = {
     gestionar_categoria: 'Preparando la categoría…',
   } as Record<string, string>,
   working: 'Trabajando…',
+  /** IMP-02: the review table of a statement. */
+  review: {
+    title: (card: string, closing: string) => `Resumen ${card} · cierre ${closing}`,
+    checksumBad:
+      'La suma no coincide con el total del banco: puede faltar una línea. Por eso no se ofrece cerrarlo.',
+    checksumLines: (currency: string) => `${currency}: las líneas suman`,
+    checksumBank: 'y el banco dice',
+    columns: { date: 'Fecha', description: 'Detalle', amount: 'Monto', status: 'Estado' },
+    status: {
+      NEW: 'Nuevo',
+      ALREADY_LOADED: 'Ya cargado',
+      REVIEW: 'Para revisar',
+      ADJUSTMENT: 'Ajuste al cerrar',
+      PAYMENT: 'Pago anterior',
+    } as Record<string, string>,
+    reasons: {
+      DATE_OUTSIDE_WINDOW: 'mismo monto, otra fecha',
+      SEVERAL_CANDIDATES: 'hay dos que coinciden',
+      OTHER_AMOUNT: 'mismo día, otro monto',
+      NO_DATE: 'sin fecha',
+      CURRENCY_NOT_ENABLED: 'moneda no activada',
+    } as Record<string, string>,
+    matched: (description: string) => `es "${description}"`,
+    installment: (number: number, count: number) => `cuota ${number} de ${count}`,
+    include: (description: string) => `Incluir ${description}`,
+    category: (description: string) => `Categoría de ${description}`,
+  },
   /** AGT-04 to 06: the proposal card. */
   proposal: {
     title: 'Propuesta del agente',

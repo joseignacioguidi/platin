@@ -997,15 +997,45 @@ model AgentProposal {
   status         ProposalStatus @default(OPEN)
   /// What confirming created or changed (AgentResult[]), for "Deshacer".
   results        Json?
+  /// IMP-02/07: the review table of an imported file, validated with Zod when read.
+  review         Json?
   expiresAt      DateTime
   confirmedAt    DateTime?
   createdAt      DateTime       @default(now())
 
   conversation AgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   messages     AgentMessage[]
+  uploads      AgentUpload[]
 
   @@index([userId, status])
   @@index([conversationId])
+}
+
+enum AgentUploadKind {
+  STATEMENT
+  HOLDINGS
+}
+
+/// IMP-01/06: a file sent to the agent. Its content is kept encrypted (AGENT_FILE_KEY) until the
+/// proposal is confirmed or cancelled, and 24 hours at most; the hash stays (IMP-05).
+model AgentUpload {
+  id         String          @id @default(uuid()) @db.Uuid
+  userId     String          @db.Uuid
+  kind       AgentUploadKind
+  fileName   String
+  mimeType   String
+  size       Int
+  sha256     String
+  /// iv | tag | ciphertext; null once processed or expired.
+  data       Bytes?
+  proposalId String?         @db.Uuid
+  expiresAt  DateTime
+  createdAt  DateTime        @default(now())
+
+  proposal AgentProposal? @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+
+  @@index([userId, sha256])
+  @@index([expiresAt])
 }
 
 /// AGT-08: messages a day and imports (counted on the day they happen) per user.

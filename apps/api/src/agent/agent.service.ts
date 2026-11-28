@@ -29,6 +29,8 @@ import {
   LlmUnavailableError,
 } from './llm/llm-client';
 import { ProposalsService } from './proposals.service';
+import { StatementImportService } from './statement-import.service';
+import { UploadsService } from './uploads.service';
 import { ActionTools } from './tools/action-tools';
 import { ReadTools } from './tools/read-tools';
 import { type AgentTool, idsIn, type ToolContext, toLlmTool } from './tools/tool';
@@ -70,11 +72,16 @@ export class AgentService {
     private readonly config: AgentConfig,
     @Inject(LLM_CLIENT) private readonly llm: LlmClient | null,
     private readonly proposals: ProposalsService,
+    private readonly uploads: UploadsService,
     readTools: ReadTools,
     actionTools: ActionTools,
+    statements: StatementImportService,
   ) {
     this.tools = new Map(
-      [...readTools.all(), ...UI_TOOLS, ...actionTools.all()].map((tool) => [tool.name, tool]),
+      [...readTools.all(), statements.tool(), ...UI_TOOLS, ...actionTools.all()].map((tool) => [
+        tool.name,
+        tool,
+      ]),
     );
   }
 
@@ -116,6 +123,7 @@ export class AgentService {
   async deactivate(userId: string): Promise<AgentStatus> {
     await this.prisma.$transaction([
       this.prisma.agentConversation.deleteMany({ where: { userId } }),
+      this.prisma.agentUpload.deleteMany({ where: { userId } }),
       this.prisma.user.update({
         where: { id: userId },
         data: { agentEnabledAt: null, agentConsentVersion: null },
@@ -175,18 +183,38 @@ export class AgentService {
    * The checks before answering: they throw as a normal error response, before the stream
    * starts. Saves the person's message.
    */
-  async start(userId: string, conversationId: string | 'new', text: string): Promise<AgentTurn> {
+  async start(
+    userId: string,
+    conversationId: string | 'new',
+    text: string,
+    uploadId?: string,
+  ): Promise<AgentTurn> {
     await this.assertReady(userId);
     await this.usage.assertCanSend(userId);
     await this.cleanup(userId);
+    // IMP-01/06: a file goes with the message; the model gets its id to import it.
+    const upload = uploadId ? await this.uploads.active(userId, uploadId) : null;
     const isNew = conversationId === 'new';
-    const conversation = isNew
+    let conversation = isNew
       ? await this.prisma.agentConversation.create({
           data: { userId, title: titleOf(text) },
         })
       : await this.owned(userId, conversationId);
+    if (upload) {
+      conversation = await this.prisma.agentConversation.update({
+        where: { id: conversation.id },
+        data: { knownIds: { push: upload.id } },
+      });
+    }
     await this.prisma.agentMessage.create({
-      data: { conversationId: conversation.id, role: 'USER', content: text },
+      data: {
+        conversationId: conversation.id,
+        role: 'USER',
+        content: text,
+        blocks: upload
+          ? ([{ kind: 'file', fileName: upload.fileName, uploadId: upload.id }] as Prisma.InputJsonValue)
+          : undefined,
+      },
     });
     return { userId, conversation, isNew };
   }
@@ -231,6 +259,8 @@ export class AgentService {
       knownIds: new Set(conversation.knownIds),
       blocks: [],
       items: [],
+      review: null,
+      uploadId: null,
     };
     const messages: LlmMessage[] = [
       {
@@ -295,8 +325,16 @@ export class AgentService {
 
     // AGT-04/05: what the action tools prepared is one proposal, shown with this answer.
     const proposal = context.items.length
-      ? await this.proposals.create(userId, conversation.id, context.items)
+      ? await this.proposals.create(
+          userId,
+          conversation.id,
+          context.items,
+          context.review,
+          context.uploadId,
+        )
       : null;
+    // AGT-08: an import counts once it became a proposal.
+    if (proposal && context.review) await this.usage.count(userId, 'imports');
     const saved = await this.prisma.agentMessage.create({
       data: {
         conversationId: conversation.id,
@@ -439,6 +477,7 @@ export class AgentService {
     await this.prisma.agentConversation.deleteMany({
       where: { userId, lastMessageAt: { lt: limit } },
     });
+    await this.uploads.cleanup();
   }
 }
 
@@ -474,8 +513,17 @@ function toMessage(row: MessageRow, proposal: AgentProposal | null = null): Agen
 
 function toLlmMessage(row: MessageRow): LlmMessage {
   switch (row.role) {
-    case 'USER':
-      return { role: 'user', content: row.content };
+    case 'USER': {
+      const file = blocksSchema
+        .safeParse(row.blocks ?? [])
+        .data?.find((block) => block.kind === 'file');
+      return {
+        role: 'user',
+        content: file
+          ? `${row.content}\n\n[Archivo adjunto: "${file.fileName}", uploadId ${file.uploadId}]`
+          : row.content,
+      };
+    }
     case 'TOOL':
       return { role: 'tool', toolCallId: row.toolCallId ?? '', content: row.content };
     case 'ASSISTANT':

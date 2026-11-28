@@ -100,6 +100,8 @@ export const agentBlockSchema = z.discriminatedUnion('kind', [
     kind: z.literal('choices'),
     options: z.array(z.string().trim().min(1).max(60)).min(1).max(6),
   }),
+  /** The file a person's message carries (IMP-01, IMP-06). */
+  z.object({ kind: z.literal('file'), fileName: z.string().max(200), uploadId: uuidSchema }),
 ]);
 
 export type AgentCell = z.infer<typeof agentCellSchema>;
@@ -121,6 +123,8 @@ export const proposalItemViewSchema = z.object({
   missingCategory: z.boolean(),
   /** The kind of category it takes, for the one to choose (only new incomes, expenses and charges). */
   categoryKind: z.enum(['EXPENSE', 'INCOME']).nullable(),
+  /** The category it has now (IMP-02: each row lets you change it). */
+  categoryId: uuidSchema.nullable(),
   /** "Editar" opens the quick entry with this draft (only new incomes, expenses and charges). */
   draft: z
     .object({
@@ -164,6 +168,8 @@ export const agentProposalSchema = z.object({
   confirmedAt: z.string().nullable(),
   /** Until when "Deshacer" works; null when it cannot be undone. */
   undoUntil: z.string().nullable(),
+  /** IMP-02/07: the review table of an imported file. */
+  review: z.lazy(() => agentReviewSchema).nullable(),
 });
 
 /** POST /agent/proposals/:id/confirm: the checked items (AGT-05). */
@@ -182,6 +188,89 @@ export const updateProposalItemRequestSchema = z
   .partial();
 
 export const proposalItemParamSchema = z.object({ id: uuidSchema, itemId: uuidSchema });
+
+// ---------- Importing files (IMP-01 to 09) ----------
+
+/** What the model reads from a card statement (IMP-01, "Cómo se lee"). */
+export const statementExtractSchema = z.object({
+  bank: z.string().nullable(),
+  /** The last 4 digits of the card, to find it (`CreditCard.last4`). */
+  last4: z.string().regex(/^\d{4}$/).nullable(),
+  closingDate: localDateSchema.nullable(),
+  dueDate: localDateSchema.nullable(),
+  /** What the bank says to pay, per currency. */
+  totals: z.array(z.object({ currency: z.enum(['ARS', 'USD']), amount: z.string().regex(/^\d{1,16}(\.\d{1,2})?$/) })),
+  lines: z
+    .array(
+      z.object({
+        date: localDateSchema.nullable(),
+        description: z.string().max(120),
+        /** Always positive; `credit` marks a bonus or a refund. */
+        amount: z.string().regex(/^\d{1,16}(\.\d{1,2})?$/),
+        currency: z.enum(['ARS', 'USD']),
+        credit: z.boolean(),
+        installment: z
+          .object({ number: z.number().int().min(1), count: z.number().int().min(1).max(60) })
+          .nullable(),
+        kind: z.enum(['CHARGE', 'ADJUSTMENT', 'PAYMENT']),
+        /** The category it suggests among the person's ones (by name). */
+        categoryName: z.string().max(40).nullable(),
+      }),
+    )
+    .max(400),
+});
+export type StatementExtract = z.infer<typeof statementExtractSchema>;
+
+/** POST /agent/uploads: the file is kept encrypted until it is imported (24 hours at most). */
+export const agentUploadSchema = z.object({
+  id: uuidSchema,
+  kind: z.enum(['STATEMENT', 'HOLDINGS']),
+  fileName: z.string(),
+  size: z.number().int(),
+});
+export type AgentUpload = z.infer<typeof agentUploadSchema>;
+
+const moneySchema = z.object({
+  amount: z.string(),
+  currency: z.enum(CURRENCIES as [Currency, ...Currency[]]),
+});
+
+/** IMP-02: a line of the statement and what platin found for it. */
+export const statementReviewLineSchema = z.object({
+  date: localDateSchema.nullable(),
+  description: z.string(),
+  amount: moneySchema,
+  credit: z.boolean(),
+  installment: z.object({ number: z.number().int(), count: z.number().int() }).nullable(),
+  status: z.enum(['NEW', 'ALREADY_LOADED', 'REVIEW', 'ADJUSTMENT', 'PAYMENT']),
+  /** For REVIEW: DATE_OUTSIDE_WINDOW, SEVERAL_CANDIDATES or OTHER_AMOUNT. */
+  reason: z.string().nullable(),
+  /** The charge of platin it corresponds to (ALREADY_LOADED) or may correspond to (REVIEW). */
+  matched: z.object({ description: z.string(), date: localDateSchema }).nullable(),
+  /** The proposal item that creates it, when it is new or to review. */
+  itemId: uuidSchema.nullable(),
+});
+
+export const statementReviewSchema = z.object({
+  kind: z.literal('STATEMENT'),
+  cardName: z.string(),
+  closingDate: localDateSchema,
+  /** The checksum per currency: lines (charges + adjustments) against the bank's total. */
+  checksum: z.object({
+    ok: z.boolean(),
+    byCurrency: z.array(
+      z.object({ currency: z.enum(['ARS', 'USD']), lines: z.string(), bank: z.string(), ok: z.boolean() }),
+    ),
+  }),
+  lines: z.array(statementReviewLineSchema),
+  /** IMP-04: the item that closes the statement with the bank's totals, if offered. */
+  closeItemId: uuidSchema.nullable(),
+});
+
+export const agentReviewSchema = z.discriminatedUnion('kind', [statementReviewSchema]);
+export type StatementReviewLine = z.infer<typeof statementReviewLineSchema>;
+export type StatementReview = z.infer<typeof statementReviewSchema>;
+export type AgentReview = z.infer<typeof agentReviewSchema>;
 
 export type ProposalItemView = z.infer<typeof proposalItemViewSchema>;
 export type ProposalItem = z.infer<typeof proposalItemSchema>;
@@ -219,6 +308,8 @@ export const agentConversationParamSchema = z.object({
 
 export const agentSendRequestSchema = z.object({
   text: z.string().trim().min(1, 'Escribí algo').max(2000, 'Usá hasta 2000 letras'),
+  /** A file uploaded with POST /agent/uploads (IMP-01, IMP-06). */
+  uploadId: uuidSchema.optional(),
 });
 
 /** The server-sent events of a message, in order: conversation, status/text..., message or error. */
