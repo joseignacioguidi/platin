@@ -142,8 +142,8 @@ describe('investments', () => {
       invested: '1700000.00',
     });
     expect(all.base.byInstrument).toEqual([
-      { instrument: 'MUTUAL_FUND', value: '1260000.00' },
-      { instrument: 'CEDEAR', value: '540000.00' },
+      { instrument: 'MUTUAL_FUND', value: '1260000.00', weight: '0.7000' },
+      { instrument: 'CEDEAR', value: '540000.00', weight: '0.3000' },
     ]);
     expect(all.lastValuationDate).toBe('2026-10-20');
     expect(all.overdue).toBe(false);

@@ -1,7 +1,7 @@
 import { TransferIntent } from '@platin/domain';
 import { z } from 'zod';
 import { amountSchema, currencySchema, localDateSchema, uuidSchema } from './common';
-import { positiveUnitsSchema } from './investments';
+import { positiveUnitsSchema } from './common';
 
 export const transferIntentSchema = z.enum([
   TransferIntent.SAVE,
@@ -29,12 +29,21 @@ export const createTransferRequestSchema = z
      * instrument (UNITS_REQUIRED) and not allowed otherwise (UNITS_NOT_LINKED).
      */
     units: positiveUnitsSchema.optional(),
+    /**
+     * INV-14: "Cobro de renta o amortización" of a bond or an ON: money out of the bond without
+     * units (PAYOUT_NOT_ALLOWED for anything else).
+     */
+    payout: z.boolean().optional(),
     /** Ignored: the API derives the intent from the pockets' kinds (iteration 6). */
     intent: transferIntentSchema.optional(),
   })
   .refine((t) => t.fromPocketId !== t.toPocketId, {
     message: 'Elegí dos cuentas o reservas distintas',
     path: ['toPocketId'],
+  })
+  .refine((t) => !(t.payout && t.units), {
+    message: 'Un cobro de renta no cambia la cantidad',
+    path: ['units'],
   });
 
 export const transferSchema = z.object({
@@ -57,6 +66,8 @@ export const transferSchema = z.object({
   description: z.string().nullable(),
   /** Units of the linked investment it bought or sold (INV-09). */
   units: z.string().nullable(),
+  /** A coupon or amortization of a bond or an ON (INV-14). */
+  payout: z.boolean(),
 });
 
 export type CreateTransferRequest = z.infer<typeof createTransferRequestSchema>;

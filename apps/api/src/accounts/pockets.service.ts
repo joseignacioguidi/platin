@@ -6,14 +6,31 @@ import type {
   Transaction,
   UpdatePocketRequest,
 } from '@platin/contracts';
-import { balanceAdjustment, canChangeKind, canPayCards, Money } from '@platin/domain';
+import {
+  balanceAdjustment,
+  canChangeKind,
+  canPayCards,
+  Currency,
+  Decimal,
+  LinkedStart,
+  linkedStart,
+  LocalDate,
+  marketValue,
+  Money,
+  priceBase,
+  RatesInput,
+  UNITS_DECIMALS,
+} from '@platin/domain';
 import { AppException } from '../common/app-exception';
 import { ClockService } from '../common/clock.service';
 import { CurrenciesService } from '../common/currencies.service';
 import { freezeBase } from '../common/base-conversion';
 import { money, toDbDate } from '../common/serialize';
-import { Prisma, type Pocket as PocketRow } from '../generated/prisma/client';
+import { Prisma, type InstrumentType, type Pocket as PocketRow } from '../generated/prisma/client';
+import { assertLinkable } from '../investments/holding-rules';
+import { insertValuation, yieldCategoryId } from '../investments/valuation-writer';
 import { EntitlementsService } from '../plans/entitlements.service';
+import { PricesService } from '../prices/prices.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UserRates } from '../rates/user-rates.service';
 import { toTransactionDto } from '../transactions/transaction.mapper';
@@ -26,6 +43,18 @@ export const AVAILABLE_POCKET_NAME = 'Disponible';
 export type PocketWithAccount = PocketRow & { account: { name: string; archivedAt: Date | null } };
 
 export const WITH_ACCOUNT = { account: { select: { name: true, archivedAt: true } } } as const;
+
+/** What a new linked investment needs to be written (INV-16). */
+interface LinkedCreation {
+  instrumentId: string;
+  units: string;
+  start: LinkedStart;
+  value: Money | null;
+  today: LocalDate;
+  rate: RatesInput | undefined;
+  baseCurrency: Currency;
+  currency: Currency;
+}
 
 export function toPocketDto(row: PocketWithAccount, balance: Money): Pocket {
   return {
@@ -53,6 +82,7 @@ export class PocketsService {
     private readonly entitlements: EntitlementsService,
     private readonly currencies: CurrenciesService,
     private readonly clock: ClockService,
+    private readonly prices: PricesService,
   ) {}
 
   async get(userId: string, id: string): Promise<Pocket> {
@@ -69,28 +99,119 @@ export class PocketsService {
     // The account balance in another currency (one per currency); reserves count for the plan.
     if (isBalance) await this.assertNoBalance(accountId, request.currency);
     if (request.kind === 'INVESTMENT') await this.entitlements.assertFeature(userId, 'investments');
+    const instrument = request.kind === 'INVESTMENT' ? (request.instrument ?? 'OTHER') : null;
+    const linked = request.holding
+      ? await this.linkedStart(userId, { instrument, currency: request.currency }, request)
+      : null;
     const needs = isBalance ? {} : { pockets: 1 };
     try {
-      const row = await this.entitlements.withinLimits(userId, needs, async (tx) =>
-        tx.pocket.create({
+      const row = await this.entitlements.withinLimits(userId, needs, async (tx) => {
+        const created = await tx.pocket.create({
           data: {
             userId,
             accountId,
             name: isBalance ? AVAILABLE_POCKET_NAME : request.name,
             kind: request.kind,
             currency: request.currency,
-            instrument: request.kind === 'INVESTMENT' ? (request.instrument ?? 'OTHER') : null,
-            initialBalance: request.initialBalance ?? '0',
+            instrument,
+            initialBalance:
+              linked?.start.initialBalance.toString() ?? request.initialBalance ?? '0',
             includeInNetWorth: request.includeInNetWorth ?? true,
             sortOrder: await tx.pocket.count({ where: { accountId } }),
           },
           include: WITH_ACCOUNT,
-        }),
-      );
-      return toPocketDto(row, Money.of(row.initialBalance.toFixed(2), row.currency));
+        });
+        if (linked) await this.writeLinked(tx, userId, created.id, linked);
+        return created;
+      });
+      const balance = Money.of(row.initialBalance.toFixed(2), row.currency);
+      const yieldToday = linked?.start.todayYield;
+      return toPocketDto(row, yieldToday ? balance.add(yieldToday) : balance);
     } catch (error) {
       throw this.duplicate(error);
     }
+  }
+
+  /**
+   * INV-16: a new linked investment. What was paid is its initial balance (today's value without
+   * it); the difference with units × last stored price is today's automatic valuation. Uses the
+   * stored price only: no request to a price source holds a write.
+   */
+  private async linkedStart(
+    userId: string,
+    pocket: { instrument: InstrumentType | null; currency: Currency },
+    request: CreatePocketRequest,
+  ): Promise<LinkedCreation> {
+    const holding = request.holding as NonNullable<CreatePocketRequest['holding']>;
+    if (request.initialBalance !== undefined) {
+      throw new AppException(
+        'INITIAL_BALANCE_WITH_HOLDING',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'A linked investment is worth its units × price: its balance is not typed',
+      );
+    }
+    const instrument = await this.prisma.instrument.findUnique({
+      where: { id: holding.instrumentId },
+    });
+    assertLinkable(pocket, instrument);
+    const price = (await this.prices.stored([instrument.id])).get(instrument.id);
+    const value = price
+      ? marketValue(holding.units, price.price, pocket.currency, priceBase(instrument.type))
+      : null;
+    const paid = holding.cost ? Money.of(holding.cost, pocket.currency) : null;
+    if (!value && !paid) {
+      throw new AppException(
+        'COST_REQUIRED',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'The instrument has no price yet: enter what you paid',
+      );
+    }
+    const start = linkedStart(value, paid);
+    const today = this.clock.today();
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const rate =
+      start.todayYield && pocket.currency !== user.baseCurrency
+        ? await this.rates.tableFor(userId, today)
+        : undefined;
+    return {
+      instrumentId: instrument.id,
+      units: new Decimal(holding.units).toFixed(UNITS_DECIMALS),
+      start,
+      value,
+      today,
+      rate,
+      baseCurrency: user.baseCurrency,
+      currency: pocket.currency,
+    };
+  }
+
+  private async writeLinked(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    pocketId: string,
+    linked: LinkedCreation,
+  ): Promise<void> {
+    await tx.pocketHolding.create({
+      data: { pocketId, instrumentId: linked.instrumentId, initialUnits: linked.units },
+    });
+    if (!linked.start.todayYield || !linked.value) return;
+    await insertValuation(
+      tx,
+      {
+        userId,
+        baseCurrency: linked.baseCurrency,
+        yieldCategoryId: await yieldCategoryId(tx, userId),
+      },
+      {
+        pocketId,
+        currency: linked.currency,
+        day: linked.today,
+        value: linked.value,
+        difference: linked.start.todayYield,
+        rate: linked.rate,
+      },
+      'AUTO',
+    );
   }
 
   /** CTA-07: a pocket is archived only with a zero balance; its history stays. */

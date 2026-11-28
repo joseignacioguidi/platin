@@ -27,6 +27,13 @@ describe('CoinGecko parsing', () => {
     });
   });
 
+  it('with a day, each coin carries its current price for the search (INV-15)', () => {
+    expect(parseMarkets(MARKETS, parseLocalDate('2026-11-25'))[0].price).toEqual({
+      date: '2026-11-25',
+      price: '60871',
+    });
+  });
+
   it('prices are decimal strings, also the tiny ones written with an exponent', () => {
     const prices = parseSimplePrice(SIMPLE);
     expect(prices.get('bitcoin')).toBe('60858');

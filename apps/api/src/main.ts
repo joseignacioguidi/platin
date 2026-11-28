@@ -2,6 +2,7 @@ import { ConsoleLogger, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app/app.module';
 import { configureApp } from './app/configure-app';
+import { runTask, taskFromArgs } from './app/tasks';
 import { AppConfig } from './config/app-config';
 
 async function bootstrap(): Promise<void> {
@@ -29,4 +30,6 @@ async function notifyNxReady(server: unknown): Promise<void> {
   }
 }
 
-void bootstrap();
+// `node main.js --task=<name>` runs a one-off task with the services instead of the server.
+const task = taskFromArgs(process.argv);
+void (task ? runTask(task, process.argv) : bootstrap());

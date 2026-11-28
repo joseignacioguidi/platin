@@ -89,7 +89,9 @@ describe('term deposits and automatic valuations', () => {
     expect(data.totals).toEqual([
       { currency: 'ARS', invested: '1000000.00', value: '1012328.77', yield: '12328.77' },
     ]);
-    expect(data.base.byInstrument).toEqual([{ instrument: 'TERM_DEPOSIT', value: '1012328.77' }]);
+    expect(data.base.byInstrument).toEqual([
+      { instrument: 'TERM_DEPOSIT', value: '1012328.77', weight: '1.0000' },
+    ]);
     expect(data.overdue).toBe(false);
     expect(data.lastValuationDate).toBeNull();
 

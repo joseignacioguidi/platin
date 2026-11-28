@@ -70,6 +70,8 @@ describe('fundsCatalog', () => {
       type: 'MUTUAL_FUND',
       currency: 'ARS',
       category: 'mercadoDinero',
+      // INV-15: the unit value it came with, stored with the catalog for the search.
+      price: { date: '2026-11-24', price: '20654.68' },
     });
     expect(
       catalog.find((c) => c.externalId === 'Super Ahorro U$S - Clase A ex Letes')?.currency,

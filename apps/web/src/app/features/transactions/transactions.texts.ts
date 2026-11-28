@@ -34,6 +34,8 @@ export const TRANSACTIONS_TEXTS = {
   intents: { SAVE: 'Apartaste', INVEST: 'Invertiste', REDEEM: 'Rescataste' },
   invested: (amount: string, pocket: string) => `Invertiste ${amount} en ${pocket}`,
   redeemed: (amount: string, pocket: string) => `Rescataste ${amount} de ${pocket}`,
+  /** INV-14: a coupon or an amortization of a bond or an ON. */
+  payout: (amount: string, pocket: string) => `Cobraste ${amount} de renta de ${pocket}`,
   noCategory: 'Sin categoría',
   loadMore: 'Ver más',
   loading: 'Cargando…',

@@ -7,7 +7,7 @@ import {
   minDate,
   periodOf,
 } from './dates';
-import { Currency } from './enums';
+import { Currency, InstrumentType } from './enums';
 import { Decimal, DecimalInput, Money, toDecimal } from './money';
 
 /** Units (CEDEARs, shares, fund units, coins) keep 8 decimals, like the column. */
@@ -64,16 +64,60 @@ export function firstNegativeHolding(
   return null;
 }
 
-/** INV-08: value = units × price, rounded to 2 decimals (half up), in the instrument's currency. */
-export function marketValue(units: DecimalInput, price: DecimalInput, currency: Currency): Money {
-  return Money.of(toDecimal(units).times(toDecimal(price)), currency);
+/**
+ * INV-13: what a price is quoted per. Bonds and corporate bonds (ONs) are quoted per 100 of face
+ * value; everything else per unit.
+ */
+export function priceBase(type: InstrumentType | null | undefined): '100' | '1' {
+  return type === InstrumentType.BOND || type === InstrumentType.CORPORATE_BOND ? '100' : '1';
 }
 
-/** INV-09: the units an amount buys at a price (amount ÷ price), with 8 decimals, half up. */
-export function unitsForAmount(amount: Money, price: DecimalInput): Decimal {
+/**
+ * INV-08 / INV-13: value = units × price ÷ base, rounded to 2 decimals (half up), in the
+ * instrument's currency. The base is 100 for bonds and ONs (see priceBase).
+ */
+export function marketValue(
+  units: DecimalInput,
+  price: DecimalInput,
+  currency: Currency,
+  base: DecimalInput = '1',
+): Money {
+  return Money.of(toDecimal(units).times(toDecimal(price)).dividedBy(toDecimal(base)), currency);
+}
+
+/** INV-09: the units an amount buys at a price (amount × base ÷ price), with 8 decimals, half up. */
+export function unitsForAmount(
+  amount: Money,
+  price: DecimalInput,
+  base: DecimalInput = '1',
+): Decimal {
   const divisor = toDecimal(price);
   if (!divisor.greaterThan(0)) throw new Error('The price has to be positive');
-  return roundUnits(amount.amount.dividedBy(divisor));
+  return roundUnits(amount.amount.times(toDecimal(base)).dividedBy(divisor));
+}
+
+/** INV-16: how a linked investment starts. */
+export interface LinkedStart {
+  /** The initial balance: what was paid, or today's value when it was not given. */
+  initialBalance: Money;
+  /** The automatic valuation of today (value − paid), or null when they match or there is no price. */
+  todayYield: Money | null;
+}
+
+/**
+ * INV-16: a new linked investment is worth its units × price from the first day. What was paid is
+ * the initial balance (what was invested); the difference to today's value is recorded as an
+ * automatic valuation of today. Without a price, what was paid is required and it waits for the
+ * first price.
+ */
+export function linkedStart(value: Money | null, paid: Money | null): LinkedStart {
+  if (!value) {
+    if (!paid) throw new Error('Without a price, what was paid is required');
+    return { initialBalance: paid, todayYield: null };
+  }
+  const initialBalance = paid ?? value;
+  const difference = value.subtract(initialBalance);
+  return { initialBalance, todayYield: difference.isZero() ? null : difference };
 }
 
 /** INV-12: the terms of a term deposit. */

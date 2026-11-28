@@ -154,6 +154,7 @@ export function toTransferMovement(row: TransferMovementRow): Movement {
     fromPocket: toPocketRef(row.fromPocket),
     toPocket: row.toPocket ? toPocketRef(row.toPocket) : null,
     intent,
+    payout: dto.payout,
     statement: row.statement
       ? {
           id: row.statement.id,

@@ -6,8 +6,12 @@ import {
   currencySchema,
   localDateSchema,
   nonNegativeAmountSchema,
+  positiveUnitsSchema,
+  unitsSchema,
   uuidSchema,
 } from './common';
+
+export { positiveUnitsSchema, unitsSchema };
 
 export const valuationSchema = z.object({
   id: uuidSchema,
@@ -95,7 +99,17 @@ export const investmentPocketSchema = pocketSchema.extend({
   summary: summarySchema,
   pricing: pricingSchema,
   lastValuation: valuationSchema.nullable(),
+  /**
+   * INV-17: its share of the portfolio of the response, valued in the base currency, as a ratio
+   * with 4 decimals ("0.2531"). "0.0000" when its currency has no rate.
+   */
+  weight: z.string(),
+  /** Its live value in the base currency with today's rates ("0.00" without a rate). */
+  baseValue: z.string(),
 });
+
+/** A part of the portfolio in the base currency, with its weight (ratio with 4 decimals). */
+const shareSchema = z.object({ value: z.string(), weight: z.string() });
 
 const totalsSchema = z.object({ invested: z.string(), value: z.string(), yield: z.string() });
 
@@ -114,12 +128,45 @@ export const investmentsSchema = z.object({
     yield: z.string(),
     yieldRate: z.string().nullable(),
     /** Composition by instrument, biggest first. */
-    byInstrument: z.array(z.object({ instrument: instrumentSchema, value: z.string() })),
+    byInstrument: z.array(shareSchema.extend({ instrument: instrumentSchema })),
+    /** INV-17: by currency, biggest first. */
+    byCurrency: z.array(shareSchema.extend({ currency: currencySchema })),
+    /** INV-17: by account, biggest first. */
+    byAccount: z.array(
+      shareSchema.extend({
+        accountId: uuidSchema,
+        name: z.string(),
+        /** What its portfolio has invested and yields, in the base currency. */
+        invested: z.string(),
+        yield: z.string(),
+        yieldRate: z.string().nullable(),
+      }),
+    ),
+    /** Currencies without a rate today: they add zero and the screen warns. */
+    unvalued: z.array(currencySchema),
   }),
   /** Date of the last valuation of any investment (null if none). */
   lastValuationDate: z.string().nullable(),
   /** INV-03: more than a month since the last update (or since the oldest investment). Only manual ones count. */
   overdue: z.boolean(),
+});
+
+/** INV-17: GET /investments?accountId= (one account's portfolio; 404 if it is not yours). */
+export const investmentsQuerySchema = z.object({ accountId: uuidSchema.optional() });
+
+/** INV-17: GET /investments/history?accountId=&months=12. */
+export const investmentHistoryQuerySchema = z.object({
+  accountId: uuidSchema.optional(),
+  months: z.coerce.number().int().min(1).max(24).default(12),
+});
+
+/**
+ * INV-17: value and invested in the base currency at the end of each month, oldest first; the
+ * last point is today's live value.
+ */
+export const investmentHistorySchema = z.object({
+  currency: baseCurrencySchema,
+  points: z.array(z.object({ period: z.string(), value: z.string(), invested: z.string() })),
 });
 
 /** INV-03/04: the current value of several investments in one go. */
@@ -145,19 +192,11 @@ export type ValuationsResponse = z.infer<typeof valuationsResponseSchema>;
 export type TermDepositRequest = z.infer<typeof termDepositRequestSchema>;
 export type TermDeposit = z.infer<typeof termDepositSchema>;
 export type Listing = z.infer<typeof listingSchema>;
+export type InvestmentsQuery = z.infer<typeof investmentsQuerySchema>;
+export type InvestmentHistoryQuery = z.infer<typeof investmentHistoryQuerySchema>;
+export type InvestmentHistory = z.infer<typeof investmentHistorySchema>;
 export type Pricing = z.infer<typeof pricingSchema>;
 export type PricingMode = z.infer<typeof pricingModeSchema>;
-
-/** Units (CEDEARs, shares, fund units, coins): up to 16 digits and 8 decimals. */
-export const unitsSchema = z
-  .string()
-  .regex(/^\d{1,16}(\.\d{1,8})?$/, 'Ingresá una cantidad válida');
-
-/** Positive units: what a transfer or a correction moves. */
-export const positiveUnitsSchema = unitsSchema.refine(
-  (value) => /[1-9]/.test(value),
-  'La cantidad tiene que ser mayor a cero',
-);
 
 /** INV-07: GET /instruments?type=&q= searches the shared catalog. */
 export const instrumentsQuerySchema = z.object({
@@ -165,8 +204,14 @@ export const instrumentsQuerySchema = z.object({
   q: z.string().trim().max(60).default(''),
 });
 
+/** INV-15: a search result with its last stored price (null if it never had one). */
+export const instrumentResultSchema = listingSchema.extend({
+  price: z.string().nullable(),
+  priceDate: z.string().nullable(),
+});
+
 export const instrumentsResponseSchema = z.object({
-  items: z.array(listingSchema),
+  items: z.array(instrumentResultSchema),
   /** False when no price source covers the type: it can only go by hand. */
   priced: z.boolean(),
 });
@@ -203,6 +248,7 @@ export const holdingAdjustmentsResponseSchema = z.object({
 
 export type InstrumentsQuery = z.infer<typeof instrumentsQuerySchema>;
 export type InstrumentsResponse = z.infer<typeof instrumentsResponseSchema>;
+export type InstrumentResult = z.infer<typeof instrumentResultSchema>;
 export type HoldingRequest = z.infer<typeof holdingRequestSchema>;
 export type HoldingAdjustmentRequest = z.infer<typeof holdingAdjustmentRequestSchema>;
 export type HoldingAdjustment = z.infer<typeof holdingAdjustmentSchema>;

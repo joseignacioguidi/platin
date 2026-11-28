@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { Listing } from '@platin/contracts';
+import type { InstrumentResult, Listing } from '@platin/contracts';
 import { compareDates, Decimal, LocalDate } from '@platin/domain';
 import { ClockService } from '../common/clock.service';
 import { date, rate, toDbDate } from '../common/serialize';
@@ -17,6 +17,8 @@ import {
 export const SOURCE_BY_TYPE: Partial<Record<InstrumentType, PriceSource>> = {
   CEDEAR: 'DATA912',
   STOCK: 'DATA912',
+  BOND: 'DATA912',
+  CORPORATE_BOND: 'DATA912',
   MUTUAL_FUND: 'ARGENTINADATOS',
   CRYPTO: 'COINGECKO',
 };
@@ -28,6 +30,14 @@ export interface LatestPrice {
   date: LocalDate;
   /** It could not be refreshed: it is the last one stored. */
   stale: boolean;
+}
+
+/** A price as the column keeps it (6 decimals), or null when it is not a positive decimal. */
+function toStoredPrice(value: string): string | null {
+  if (!/^\d+(\.\d+)?$/.test(value)) return null;
+  // Six decimals, like the column (cuotapartes and small coins have more).
+  const price = new Decimal(value).toFixed(6);
+  return new Decimal(price).greaterThan(0) ? price : null;
 }
 
 /** Lowercase and without accents, to search "super ahorro" or "acción" either way. */
@@ -83,8 +93,20 @@ export class PricesService {
     });
   }
 
-  /** INV-07: active instruments of a type by symbol or name, ignoring case and accents. */
-  async search(type: InstrumentType, query: string): Promise<Listing[]> {
+  /**
+   * INV-07 / INV-15: active instruments of a type by symbol or name, ignoring case and accents,
+   * each with its last stored price (the catalog download stores it, without extra requests).
+   */
+  async search(type: InstrumentType, query: string): Promise<InstrumentResult[]> {
+    const listings = await this.searchListings(type, query);
+    const prices = await this.stored(listings.map((listing) => listing.id));
+    return listings.map((listing) => {
+      const last = prices.get(listing.id);
+      return { ...listing, price: last?.price ?? null, priceDate: last?.date ?? null };
+    });
+  }
+
+  private async searchListings(type: InstrumentType, query: string): Promise<Listing[]> {
     const source = SOURCE_BY_TYPE[type];
     if (!source || !this.provider(source)) return [];
     await this.refreshCatalog(source);
@@ -138,15 +160,64 @@ export class PricesService {
     }
     if (items.length === 0) return;
     await this.storeCatalog(source, items);
+    try {
+      await this.storeCatalogPrices(source, items);
+    } catch (error) {
+      // The catalog is usable without its prices: the search shows them when they arrive.
+      this.logger.warn(`Catalog prices of ${source} failed: ${(error as Error).message}`);
+    }
     this.catalogDay.set(source, this.clock.today());
   }
 
   /**
+   * INV-15: the price each catalog row came with, saved in bulk by (instrument, date): the rows
+   * of each date are replaced in one transaction, so a later price of the same day wins.
+   */
+  async storeCatalogPrices(source: PriceSource, items: readonly CatalogItem[]): Promise<void> {
+    const priced = items.filter((item) => item.price);
+    if (priced.length === 0) return;
+    const ids = new Map(
+      (
+        await this.prisma.instrument.findMany({
+          where: { source, externalId: { in: priced.map((item) => item.externalId) } },
+          select: { id: true, externalId: true },
+        })
+      ).map((row) => [row.externalId, row.id]),
+    );
+    const byDate = new Map<LocalDate, { instrumentId: string; price: string }[]>();
+    for (const item of priced) {
+      const instrumentId = ids.get(item.externalId);
+      const price = item.price ? toStoredPrice(item.price.price) : null;
+      if (!instrumentId || !item.price || !price) continue;
+      byDate.set(item.price.date, [
+        ...(byDate.get(item.price.date) ?? []),
+        { instrumentId, price },
+      ]);
+    }
+    const fetchedAt = this.clock.now();
+    await this.prisma.$transaction(
+      [...byDate.entries()].flatMap(([day, rows]) => [
+        this.prisma.instrumentPrice.deleteMany({
+          where: { date: toDbDate(day), instrumentId: { in: rows.map((row) => row.instrumentId) } },
+        }),
+        this.prisma.instrumentPrice.createMany({
+          data: rows.map((row) => ({ ...row, date: toDbDate(day), fetchedAt })),
+          skipDuplicates: true,
+        }),
+      ]),
+    );
+  }
+
+  /**
    * Upserts a catalog: new instruments are created, changed ones updated, and the ones that did
-   * not come are deactivated unless a pocket is linked to them.
+   * not come are deactivated unless a pocket is linked to them. Only the types that came are
+   * deactivated: a panel that failed keeps its instruments.
    */
   async storeCatalog(source: PriceSource, items: readonly CatalogItem[]): Promise<void> {
-    const unique = new Map(items.map((item) => [item.externalId, item]));
+    // The price goes to InstrumentPrice (storeCatalogPrices), not to the instrument.
+    const unique = new Map(
+      items.map(({ price: _price, ...item }) => [item.externalId, item] as const),
+    );
     const existing = await this.prisma.instrument.findMany({ where: { source } });
     const byExternal = new Map(existing.map((row) => [row.externalId, row]));
     const created = [...unique.values()].filter((item) => !byExternal.has(item.externalId));
@@ -178,6 +249,7 @@ export class PricesService {
     await this.prisma.instrument.updateMany({
       where: {
         source,
+        type: { in: [...new Set([...unique.values()].map((item) => item.type))] },
         active: true,
         externalId: { notIn: [...unique.keys()] },
         holdings: { none: {} },
@@ -283,16 +355,19 @@ export class PricesService {
     const fetchedAt = this.clock.now();
     for (const fetched of prices) {
       const instrumentId = byExternal.get(fetched.externalId);
-      if (!instrumentId || !/^\d+(\.\d+)?$/.test(fetched.price)) continue;
-      // Six decimals, like the column (cuotapartes and small coins have more).
-      const price = new Decimal(fetched.price).toFixed(6);
-      if (!new Decimal(price).greaterThan(0)) continue;
+      const price = toStoredPrice(fetched.price);
+      if (!instrumentId || !price) continue;
       await this.prisma.instrumentPrice.upsert({
         where: { instrumentId_date: { instrumentId, date: toDbDate(fetched.date) } },
         create: { instrumentId, date: toDbDate(fetched.date), price, fetchedAt },
         update: { price, fetchedAt },
       });
     }
+  }
+
+  /** The last stored price of each instrument, without asking any source (writes use it). */
+  stored(ids: readonly string[]): Promise<Map<string, { price: string; date: LocalDate }>> {
+    return this.lastStored(ids);
   }
 
   private async lastStored(

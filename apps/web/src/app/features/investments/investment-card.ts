@@ -2,14 +2,20 @@ import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import type { HoldingAdjustmentsResponse, InvestmentPocket } from '@platin/contracts';
 import { parseLocalDate } from '@platin/domain';
-import { formatDate, PlBottomSheet, PlButton, PlMoney } from '@platin/web-ui';
+import { formatDate, HideAmounts, PlBottomSheet, PlButton, PlMoney } from '@platin/web-ui';
 import { API } from '../../core/api';
 import { RefreshBus, reloadOn } from '../../core/data/refresh-bus';
 import { errorMessage } from '../../core/errors';
 import { AdjustUnitsSheet } from './adjust-units-sheet';
 import { PRICED_INSTRUMENTS } from './holding-fields';
 import { HoldingSheet } from './holding-sheet';
-import { formatRate, formatUnits, percentFromTna } from './investment-format';
+import {
+  formatRate,
+  formatUnits,
+  percentFromTna,
+  unitsTimesPrice as unitsTimesPriceText,
+} from './investment-format';
+import { priceBase } from '@platin/domain';
 import { InvestmentsStore } from './investments.store';
 import { INVESTMENTS_TEXTS } from './investments.texts';
 import { TermDepositSheet } from './term-deposit-sheet';
@@ -84,6 +90,9 @@ import { TermDepositSheet } from './term-deposit-sheet';
           <div class="flex flex-col">
             <h2 class="text-[17px] font-semibold">{{ listing.symbol }}</h2>
             <span class="text-sm text-muted">{{ listing.name }}</span>
+            @if (unitsTimesPrice(); as text) {
+              <span class="font-amount text-sm">{{ text }}</span>
+            }
           </div>
           <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
             <div class="flex flex-col">
@@ -118,6 +127,9 @@ import { TermDepositSheet } from './term-deposit-sheet';
               <dd>
                 @if (inv.pricing.price) {
                   <pl-money [amount]="inv.pricing.price" [currency]="inv.currency" />
+                  @if (per100()) {
+                    <span class="text-sm text-muted"> c/100</span>
+                  }
                 } @else {
                   <span class="text-sm text-muted">{{ t.pricing.noPrice }}</span>
                 }
@@ -242,6 +254,18 @@ export class InvestmentCard {
   protected readonly error = signal<string | null>(null);
   protected readonly negative = computed(
     () => this.investment()?.pricing.liveYield.startsWith('-') ?? false,
+  );
+  private readonly hideAmounts = inject(HideAmounts);
+  /** INV-15: "60 CEDEARs × $ 21.420" or "1.000 VN × USD 49,61 c/100". */
+  protected readonly unitsTimesPrice = computed(() => {
+    const investment = this.investment();
+    return investment
+      ? unitsTimesPriceText(investment.pricing, investment.currency, this.hideAmounts.hidden())
+      : null;
+  });
+  /** Bonds and ONs are quoted per 100 of face value. */
+  protected readonly per100 = computed(
+    () => priceBase(this.investment()?.pricing.listing?.type) === '100',
   );
   protected readonly unitsName = computed(
     () => INVESTMENTS_TEXTS.units.names[this.investment()?.pricing.listing?.type ?? 'OTHER'],

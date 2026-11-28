@@ -16,11 +16,23 @@ const HOUR_MS = 60 * 60_000;
 /** A dollar version is worth around a thousandth of the peso one; never more than 1/100. */
 const DOLLAR_RATIO = 100;
 
-/** The two panels: CEDEARs and Argentine stocks. */
-const PANELS: Record<'CEDEAR' | 'STOCK', { live: string; history: string; label: string }> = {
+/** A bond or an ON quoted in dollars is worth below this per 100 of face value (ADR 0043). */
+const FIXED_INCOME_DOLLAR_CEILING = 1000;
+
+export type PanelType = 'CEDEAR' | 'STOCK' | 'BOND' | 'CORPORATE_BOND';
+
+/** The panels: CEDEARs, Argentine stocks, sovereign bonds and ONs (no history for ONs). */
+const PANELS: Record<PanelType, { live: string; history: string | null; label: string }> = {
   CEDEAR: { live: '/live/arg_cedears', history: '/historical/cedears', label: 'CEDEAR' },
   STOCK: { live: '/live/arg_stocks', history: '/historical/stocks', label: 'Acción' },
+  BOND: { live: '/live/arg_bonds', history: '/historical/bonds', label: 'Bono' },
+  CORPORATE_BOND: { live: '/live/arg_corp', history: null, label: 'ON' },
 };
+
+const PANEL_TYPES = Object.keys(PANELS) as PanelType[];
+
+const panelOf = (type: InstrumentType): PanelType =>
+  (PANEL_TYPES as string[]).includes(type) ? (type as PanelType) : 'CEDEAR';
 
 export interface PanelRow {
   symbol: string;
@@ -59,23 +71,61 @@ export function tickerCurrency(symbol: string, panel: ReadonlyMap<string, PanelR
   return new Decimal(row.last).times(DOLLAR_RATIO).lessThan(baseRow.last) ? 'USD' : 'ARS';
 }
 
-function displayName(symbol: string, label: string, currency: Currency) {
-  if (currency === 'ARS') return `${symbol} · ${label} en pesos`;
-  const cable = symbol.endsWith('C');
-  return `${baseOf(symbol)} · ${label} en dólares ${cable ? 'cable' : 'MEP'}`;
+/**
+ * The currency of a bond or an ON (ADR 0043). Sovereign bonds follow the CEDEAR rule (AL30,
+ * AL30D, AL30C); ONs are listed in pesos with an O (PN35O) and in dollars with a D or a C
+ * (PN35D), so their peso version is the ticker with an O. Some dollar versions have a shortened
+ * ticker without a peso one in the panel (BA7DD for BA37D, BPA7D for BPOA7): a D or a C without a
+ * peso version to compare with is in dollars when it is worth less than 1.000 per 100 of face
+ * value, because the peso prices of those bonds are in the tens of thousands.
+ */
+export function fixedIncomeCurrency(
+  symbol: string,
+  panel: ReadonlyMap<string, PanelRow>,
+  type: 'BOND' | 'CORPORATE_BOND',
+): Currency {
+  if (!/[DC]$/.test(symbol)) return 'ARS';
+  const peso = type === 'CORPORATE_BOND' ? `${symbol.slice(0, -1)}O` : baseOf(symbol);
+  const pesoRow = panel.get(peso);
+  const last = panel.get(symbol)?.last;
+  if (pesoRow?.last && last) {
+    return new Decimal(last).times(DOLLAR_RATIO).lessThan(pesoRow.last) ? 'USD' : 'ARS';
+  }
+  if (pesoRow) return 'USD';
+  return last && new Decimal(last).lessThan(FIXED_INCOME_DOLLAR_CEILING) ? 'USD' : 'ARS';
 }
 
-/** The catalog of one panel: every ticker with its currency and a readable name. */
-export function panelCatalog(type: 'CEDEAR' | 'STOCK', rows: readonly PanelRow[]): CatalogItem[] {
+function displayName(symbol: string, type: PanelType, currency: Currency) {
+  const label = PANELS[type].label;
+  // ONs keep their whole ticker: the panel has no company name (ADR 0042).
+  const shown = type === 'CORPORATE_BOND' ? symbol : baseOf(symbol);
+  if (currency === 'ARS') return `${symbol} · ${label} en pesos`;
+  const cable = symbol.endsWith('C');
+  return `${shown} · ${label} en dólares ${cable ? 'cable' : 'MEP'}`;
+}
+
+/**
+ * The catalog of one panel: every ticker with its currency, a readable name and the price it
+ * came with (INV-15), dated on the market day.
+ */
+export function panelCatalog(
+  type: PanelType,
+  rows: readonly PanelRow[],
+  day?: LocalDate,
+): CatalogItem[] {
   const panel = new Map(rows.map((row) => [row.symbol, row]));
   return rows.map((row) => {
-    const currency = tickerCurrency(row.symbol, panel);
+    const currency =
+      type === 'BOND' || type === 'CORPORATE_BOND'
+        ? fixedIncomeCurrency(row.symbol, panel, type)
+        : tickerCurrency(row.symbol, panel);
     return {
       externalId: row.symbol,
       symbol: row.symbol,
-      name: displayName(row.symbol, PANELS[type].label, currency),
+      name: displayName(row.symbol, type, currency),
       type: type as InstrumentType,
       currency,
+      ...(day && row.last ? { price: { date: day, price: row.last } } : {}),
     };
   });
 }
@@ -102,9 +152,10 @@ export function parseHistory(body: string): { date: LocalDate; close: string }[]
 }
 
 /**
- * CEDEARs and Argentine stocks from Data912 (a hobby project, with prices cached about two
- * hours): one request per panel, the last traded price of each ticker, and the daily history of
- * a ticker for the month-end valuation. Only the peso tickers have history.
+ * CEDEARs, Argentine stocks, bonds and ONs from Data912 (a hobby project, with prices cached about
+ * two hours): one request per panel, the last traded price of each ticker, and the daily history
+ * of a ticker for the month-end valuation. CEDEARs and stocks have history only for the peso
+ * tickers, bonds for every version, and ONs none (ADR 0043).
  */
 export class Data912Provider implements PriceProvider {
   readonly source = 'DATA912' as const;
@@ -114,13 +165,21 @@ export class Data912Provider implements PriceProvider {
     private readonly today: () => LocalDate,
   ) {}
 
+  /** Every panel; one that fails leaves its type as it was stored (only if all fail it throws). */
   async catalog(): Promise<CatalogItem[]> {
-    const [cedears, stocks] = await Promise.all([this.panel('CEDEAR'), this.panel('STOCK')]);
-    return [...panelCatalog('CEDEAR', cedears), ...panelCatalog('STOCK', stocks)];
+    const day = marketDay(this.today());
+    const panels = await Promise.allSettled(PANEL_TYPES.map((type) => this.panel(type)));
+    if (panels.every((panel) => panel.status === 'rejected')) {
+      throw (panels[0] as PromiseRejectedResult).reason;
+    }
+    return PANEL_TYPES.flatMap((type, index) => {
+      const panel = panels[index];
+      return panel.status === 'fulfilled' ? panelCatalog(type, panel.value, day) : [];
+    });
   }
 
   async latest(instruments: readonly PricedInstrument[]): Promise<FetchedPrice[]> {
-    const types = [...new Set(instruments.map((i) => (i.type === 'STOCK' ? 'STOCK' : 'CEDEAR')))];
+    const types = [...new Set(instruments.map((i) => panelOf(i.type)))];
     const wanted = new Set(instruments.map((i) => i.externalId));
     const day = marketDay(this.today());
     const panels = await Promise.all(types.map((type) => this.panel(type)));
@@ -135,7 +194,9 @@ export class Data912Provider implements PriceProvider {
   }
 
   async at(instrument: PricedInstrument, date: LocalDate): Promise<FetchedPrice | null> {
-    const panel = PANELS[instrument.type === 'STOCK' ? 'STOCK' : 'CEDEAR'];
+    const panel = PANELS[panelOf(instrument.type)];
+    // ONs have no history: the stored price is used.
+    if (!panel.history) return null;
     const body = await fetchText(
       `${this.baseUrl}${panel.history}/${encodeURIComponent(instrument.externalId)}`,
       'Data912',
@@ -153,7 +214,7 @@ export class Data912Provider implements PriceProvider {
     return now.getTime() - last.fetchedAt.getTime() > HOUR_MS;
   }
 
-  private async panel(type: 'CEDEAR' | 'STOCK'): Promise<PanelRow[]> {
+  private async panel(type: PanelType): Promise<PanelRow[]> {
     return parsePanel(await fetchText(`${this.baseUrl}${PANELS[type].live}`, 'Data912'));
   }
 }

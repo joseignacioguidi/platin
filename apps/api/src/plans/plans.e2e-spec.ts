@@ -3,6 +3,8 @@ import request from 'supertest';
 import { as, registerUser, TestUser } from '../../test/auth-helpers';
 import { addPocket, category, createAccount, createPocket } from '../../test/fixtures';
 import { createTestApp, resetDatabase, TestContext } from '../../test/test-app';
+import { parseLocalDate } from '@platin/domain';
+import { ClockService } from '../common/clock.service';
 
 const ADMIN_EMAIL = 'admin@test.platin';
 const FREE_LIMITS = {
@@ -184,6 +186,10 @@ describe('plans', () => {
   });
 
   it('a plan with a last day ends after that day and the user goes back to the default (PLN-06)', async () => {
+    // A fixed today: the last day below must still be ahead.
+    const clock = ctx.app.get(ClockService);
+    const today = vi.spyOn(clock, 'today').mockReturnValue(parseLocalDate('2026-11-25'));
+    const now = vi.spyOn(clock, 'now').mockReturnValue(new Date('2026-11-25T15:00:00Z'));
     const res = await asAdmin()
       .post(`/api/v1/admin/users/${user.id}/plan`)
       .send({ planId: pro.id, lastDay: '2026-11-27' })
@@ -197,7 +203,7 @@ describe('plans', () => {
     // Thirty days later the assignment has expired.
     await ctx.prisma.userPlan.updateMany({
       where: { userId: user.id, planId: pro.id },
-      data: { endsAt: new Date(Date.now() - 1000) },
+      data: { endsAt: new Date('2026-11-25T14:59:59Z') },
     });
     const plan = await myPlan();
     expect(plan).toMatchObject({ plan: { key: 'free' }, source: 'DEFAULT', endsAt: null });
@@ -208,6 +214,8 @@ describe('plans', () => {
       .post(`/api/v1/admin/users/${user.id}/plan`)
       .send({ planId: pro.id, lastDay: '2026-10-01' })
       .expect(400);
+    today.mockRestore();
+    now.mockRestore();
   });
 
   it('request flow: ask for Pro at the limit, the admin approves, then it can create', async () => {

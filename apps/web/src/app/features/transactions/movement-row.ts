@@ -142,7 +142,9 @@ export class MovementRow {
         investment === 'INVEST' && to
           ? this.texts.invested(amount, to.name)
           : investment === 'REDEEM'
-            ? this.texts.redeemed(amount, m.fromPocket.name)
+            ? m.payout
+              ? this.texts.payout(amount, m.fromPocket.name)
+              : this.texts.redeemed(amount, m.fromPocket.name)
             : m.description ||
               (intent
                 ? this.texts.intents[intent]

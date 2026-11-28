@@ -10,6 +10,8 @@ export interface CatalogItem {
   currency: Currency;
   /** ArgentinaDatos fund category, to ask for its prices by category. */
   category?: string | null;
+  /** The price the list came with, stored with the catalog for the search (INV-15). */
+  price?: { date: LocalDate; price: string };
 }
 
 /** A price as a decimal string (never parsed as a float), in the instrument's currency. */

@@ -113,6 +113,28 @@ export class RatesService {
     return table;
   }
 
+  /**
+   * INV-17: the stored rates of a past day or the closest previous one, without estimates nor
+   * requests: a currency with no rate up to that day is left out (it adds zero to the history).
+   */
+  async historicalTable(dollarType: RateType, day: LocalDate): Promise<RateTable> {
+    const pairs: [Currency, RateType][] = [
+      ['USD', dollarType],
+      ...OFICIAL_ONLY.map((currency): [Currency, RateType] => [currency, 'OFICIAL']),
+    ];
+    const rows = await Promise.all(
+      pairs.map(([currency, type]) =>
+        this.prisma.exchangeRate.findFirst({
+          where: { currency, type, date: { lte: toDbDate(day) } },
+          orderBy: { date: 'desc' },
+        }),
+      ),
+    );
+    const table: RateTable = {};
+    for (const row of rows) if (row) table[row.currency] = rate(row.sell);
+    return table;
+  }
+
   private async refresh(): Promise<boolean> {
     const today = this.clock.today();
     const last = await this.prisma.exchangeRate.findFirst({

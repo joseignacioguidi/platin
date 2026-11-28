@@ -79,3 +79,14 @@ export const paginationQuerySchema = z.object({
 export function pageSchema<T extends z.ZodType>(item: T) {
   return z.object({ items: z.array(item), nextCursor: z.string().nullable() });
 }
+
+/** Units (CEDEARs, shares, fund units, coins, face value): up to 16 digits and 8 decimals. */
+export const unitsSchema = z
+  .string()
+  .regex(/^\d{1,16}(\.\d{1,8})?$/, 'Ingresá una cantidad válida');
+
+/** Positive units: what a transfer or a correction moves. */
+export const positiveUnitsSchema = unitsSchema.refine(
+  (value) => /[1-9]/.test(value),
+  'La cantidad tiene que ser mayor a cero',
+);

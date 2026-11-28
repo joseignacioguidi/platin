@@ -49,6 +49,8 @@ enum InstrumentType {
   MUTUAL_FUND
   TERM_DEPOSIT
   CRYPTO
+  BOND // sovereign bonds, quoted per 100 of face value (iteration 16)
+  CORPORATE_BOND // ONs, quoted per 100 of face value
   OTHER
 }
 
@@ -332,6 +334,7 @@ model Transfer {
   date         DateTime @db.Date
   description  String?
   units        Decimal? @db.Decimal(24, 8) // units bought or sold when a side is a linked investment (INV-09)
+  payout       Boolean  @default(false) // coupon or amortization of a bond or an ON: REDEEM without units (INV-14)
   createdAt    DateTime @default(now())
 
   user       User              @relation(fields: [userId], references: [id], onDelete: Restrict)
@@ -868,7 +871,7 @@ model Instrument {
   externalId String // ticker ("AAPL"), fund name with its class or CoinGecko id ("bitcoin")
   symbol     String // what the app shows: "AAPL", "BTC", "Super Ahorro $"
   name       String // "Apple Inc.", "Super Ahorro $ - Clase A", "Bitcoin"
-  type       InstrumentType // CEDEAR, STOCK, MUTUAL_FUND or CRYPTO
+  type       InstrumentType // CEDEAR, STOCK, MUTUAL_FUND, CRYPTO, BOND or CORPORATE_BOND
   currency   Currency
   category   String? // ArgentinaDatos fund category ("mercadoDinero", "rentaVariable"...)
   active     Boolean        @default(true) // false when it stopped reporting a price

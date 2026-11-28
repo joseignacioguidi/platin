@@ -26,6 +26,13 @@ export const appAreaRoutes: Route[] = [
       import('./features/accounts/account-detail-page').then((m) => m.AccountDetailPage),
   },
   {
+    // INV-17: the account's portfolio (the page sets "Cartera Santander · platin").
+    path: 'cuentas/:id/cartera',
+    title: 'Cartera · platin',
+    loadComponent: () =>
+      import('./features/investments/portfolio-page').then((m) => m.PortfolioPage),
+  },
+  {
     path: 'reservas/:id',
     title: 'Reserva · platin',
     loadComponent: () =>
@@ -77,6 +84,13 @@ export const appAreaRoutes: Route[] = [
         loadComponent: () => import('./features/pending/pending-page').then((m) => m.PendingPage),
       },
     ],
+  },
+  {
+    // INV-17: every account's portfolio, outside the section's tabs.
+    path: 'ahorros/inversiones/cartera',
+    title: 'Cartera · platin',
+    loadComponent: () =>
+      import('./features/investments/portfolio-page').then((m) => m.PortfolioPage),
   },
   {
     // INV-06

@@ -35,6 +35,7 @@ import {
   emptyHoldingDraft,
   HoldingDraft,
   HoldingFields,
+  holdingCreate,
   holdingRequest,
   PRICED_INSTRUMENTS,
 } from '../investments/holding-fields';
@@ -73,6 +74,8 @@ const INSTRUMENTS: Instrument[] = [
   'MUTUAL_FUND',
   'TERM_DEPOSIT',
   'CRYPTO',
+  'BOND',
+  'CORPORATE_BOND',
   'OTHER',
 ];
 
@@ -147,7 +150,12 @@ const INSTRUMENTS: Instrument[] = [
               {{ link.title }}: <strong>{{ listing.symbol }}</strong> · {{ listing.name }}
             </p>
           } @else {
-            <pl-holding-fields [type]="instrument()" [currency]="currency()" [(draft)]="holding" />
+            <pl-holding-fields
+              [type]="instrument()"
+              [currency]="currency()"
+              [creating]="!pocket"
+              [(draft)]="holding"
+            />
           }
         }
         @if (instrument() === 'TERM_DEPOSIT') {
@@ -161,21 +169,24 @@ const INSTRUMENTS: Instrument[] = [
           <span class="text-sm font-medium">{{ f.currency }}</span>
           <pl-currency-select [label]="f.currency" [(value)]="currency" />
         </div>
-        <pl-form-field
-          [label]="f.initialBalance + ' (' + currency() + ')'"
-          controlId="pocket-balance"
-        >
-          <input
-            id="pocket-balance"
-            type="text"
-            inputmode="decimal"
-            [class]="input + ' font-amount'"
-            [value]="balance()"
-            (input)="balance.set(value($event))"
-          />
-        </pl-form-field>
-        @if (!isBalance) {
-          <p class="-mt-2 text-sm text-muted">{{ f.initialBalanceHint }}</p>
+        <!-- INV-16: a linked one is worth units × price; its balance is not typed. -->
+        @if (!linkedCreation()) {
+          <pl-form-field
+            [label]="f.initialBalance + ' (' + currency() + ')'"
+            controlId="pocket-balance"
+          >
+            <input
+              id="pocket-balance"
+              type="text"
+              inputmode="decimal"
+              [class]="input + ' font-amount'"
+              [value]="balance()"
+              (input)="balance.set(value($event))"
+            />
+          </pl-form-field>
+          @if (!isBalance) {
+            <p class="-mt-2 text-sm text-muted">{{ f.initialBalanceHint }}</p>
+          }
         }
       }
       <label class="flex min-h-11 items-center gap-3">
@@ -270,6 +281,10 @@ export class PocketFormSheet {
   protected readonly priced = computed(
     () => this.kind() === 'INVESTMENT' && PRICED_INSTRUMENTS.includes(this.instrument()),
   );
+  /** A new investment with automatic price: created, linked and valued in one request. */
+  protected readonly linkedCreation = computed(
+    () => !this.pocket && this.priced() && this.holding().mode === 'AUTO',
+  );
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
 
@@ -347,6 +362,21 @@ export class PocketFormSheet {
     }
     const accountId = this.accountId();
     if (!accountId) return this.error.set(this.f.errors.account);
+    if (this.linkedCreation()) {
+      const linked = holdingCreate(this.holding());
+      if ('error' in linked) return this.error.set(linked.error);
+      await this.run(() =>
+        this.store.createPocket(accountId, {
+          name: name.data,
+          kind: this.kind(),
+          currency: this.currency(),
+          instrument,
+          includeInNetWorth: this.includeInNetWorth(),
+          ...(linked.holding ? { holding: linked.holding } : {}),
+        }),
+      );
+      return;
+    }
     const balance = parseTypedAmount(this.balance() || '0');
     if (balance === undefined) return this.error.set(this.f.errors.balance);
     await this.run(async () =>

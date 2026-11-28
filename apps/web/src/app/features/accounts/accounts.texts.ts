@@ -34,6 +34,8 @@ export const ACCOUNTS_TEXTS = {
     MUTUAL_FUND: 'FCI',
     TERM_DEPOSIT: 'Plazo fijo',
     CRYPTO: 'Cripto',
+    BOND: 'Bonos',
+    CORPORATE_BOND: 'ONs',
     OTHER: 'Otro',
   },
   form: {

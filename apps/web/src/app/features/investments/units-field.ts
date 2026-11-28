@@ -9,12 +9,12 @@ import {
   untracked,
 } from '@angular/core';
 import type { Instrument, Pricing } from '@platin/contracts';
-import { Decimal, Money, parseLocalDate, unitsForAmount } from '@platin/domain';
+import { Decimal, Money, parseLocalDate, priceBase, unitsForAmount } from '@platin/domain';
 import { formatDate, parseTypedAmount } from '@platin/web-ui';
 import { INVESTMENTS_TEXTS } from './investments.texts';
 
-/** Instruments bought in whole units. */
-const WHOLE_UNITS: readonly Instrument[] = ['CEDEAR', 'STOCK'];
+/** Instruments bought in whole units (face value, for bonds and ONs). */
+export const WHOLE_UNITS: readonly Instrument[] = ['CEDEAR', 'STOCK', 'BOND', 'CORPORATE_BOND'];
 
 /**
  * INV-09: the units bought or sold with a linked investment. It proposes amount ÷ last price and
@@ -61,8 +61,9 @@ export class UnitsField {
       const amount = parseTypedAmount(this.amount());
       const currency = this.pricing().listing?.currency;
       if (untracked(() => this.edited()) || !price || !amount || !currency) return;
-      const units = unitsForAmount(Money.of(amount, currency), price);
-      // CEDEARs and shares are bought whole: the whole units the amount reaches.
+      const type = this.pricing().listing?.type;
+      const units = unitsForAmount(Money.of(amount, currency), price, priceBase(type));
+      // CEDEARs, shares and face value are bought whole: the whole units the amount reaches.
       const whole = WHOLE_UNITS.includes(this.pricing().listing?.type ?? 'OTHER');
       this.units.set(
         whole

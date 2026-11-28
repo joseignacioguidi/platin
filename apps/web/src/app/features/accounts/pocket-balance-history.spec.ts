@@ -24,6 +24,7 @@ const transfer = (date: string, amount: string, into: boolean): Movement => ({
   fromPocket: into ? other : pocket,
   toPocket: into ? pocket : other,
   intent: into ? 'SAVE' : 'REDEEM',
+  payout: false,
   statement: null,
   external: null,
 });

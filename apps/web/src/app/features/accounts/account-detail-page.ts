@@ -21,6 +21,9 @@ import { MovementGroups } from '../transactions/movement-groups';
 import { MovementSheet } from '../transactions/movement-sheet';
 import { MovementsList } from '../transactions/movements-list';
 import { PlanGate, PlUsage } from '../plans/plan-gate';
+import { InvestmentsStore } from '../investments/investments.store';
+import { accountPortfolio } from '../investments/portfolio-format';
+import { PortfolioRow } from '../investments/portfolio-row';
 import { AccountFormSheet } from './account-form-sheet';
 import { ACCOUNTS_TEXTS } from './accounts.texts';
 import { PocketFormData, PocketFormSheet } from './pocket-form-sheet';
@@ -41,6 +44,7 @@ import { PocketFormData, PocketFormSheet } from './pocket-form-sheet';
     LucidePlus,
     PlanGate,
     PlUsage,
+    PortfolioRow,
   ],
   providers: [MovementsList],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -134,12 +138,23 @@ import { PocketFormData, PocketFormSheet } from './pocket-form-sheet';
           }
         </div>
       </div>
-      @if (reserves().length === 0) {
+      @if (reserves().length === 0 && !portfolio()) {
         <p class="rounded-tile bg-surface px-4 py-3 text-[15px] text-muted">
           {{ texts.detail.reservesEmpty }}
         </p>
       } @else {
         <ul class="rounded-tile bg-surface px-4">
+          <!-- INV-17: one "Cartera" row in place of the investment reserves. -->
+          @if (portfolio(); as portfolio) {
+            <li class="border-b border-line-soft last:border-b-0">
+              <pl-portfolio-row
+                [accountId]="account.id"
+                [accountName]="account.name"
+                [pockets]="portfolio.pockets"
+                [share]="portfolio.share"
+              />
+            </li>
+          }
           @for (pocket of reserves(); track pocket.id) {
             <li class="border-b border-line-soft last:border-b-0">
               <a
@@ -206,9 +221,17 @@ export class AccountDetailPage {
   protected readonly balances = computed(() =>
     this.pockets().filter((p) => p.kind === 'AVAILABLE'),
   );
-  protected readonly reserves = computed(() =>
-    this.pockets().filter((p) => p.kind !== 'AVAILABLE'),
+  /** INV-17: the account's investments as its portfolio (when the overview is available). */
+  protected readonly portfolio = computed(() =>
+    this.account()?.archived ? null : accountPortfolio(this.investments.investments(), this.id()),
   );
+  /** The reserves; the investment ones go inside "Cartera" when there is a portfolio. */
+  protected readonly reserves = computed(() =>
+    this.pockets().filter(
+      (p) => p.kind !== 'AVAILABLE' && !(this.portfolio() && p.kind === 'INVESTMENT'),
+    ),
+  );
+  private readonly investments = inject(InvestmentsStore);
   protected readonly base = computed(() => this.auth.user()?.baseCurrency ?? 'ARS');
 
   constructor() {
