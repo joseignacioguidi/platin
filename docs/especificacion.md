@@ -300,7 +300,7 @@ Cargar un movimiento escribiendo una línea corta ("super 45k visa 3c", "turno m
 - **BOT-04** **Fecha ambigua**: "el 20" cuando hoy es 5 se pregunta con dos botones: [20/10 · ya pasó] [20/11 · programar].
 - **BOT-05** **Comandos**: `/libre`, `/hoy`, `/pendientes`, `/proximos`, `/deshacer`, `/ayuda` y `/desvincular` (regla "Bot de Telegram").
 - **BOT-06** **Mensajes no entendidos**: lo que el bot no pudo interpretar se guarda 90 días para mejorar el parser. La persona los ve y los borra en Perfil › Telegram; el administrador solo ve conteos.
-- **BOT-07** **IA de respaldo** (fase 34, a diseñar): interpretar con IA lo que el parser no entiende (texto libre, varios gastos en un mensaje, fotos de tickets, audios). Opcional, del plan Pro y con límite diario.
+- **BOT-07** **IA de respaldo** (fase 34; en la web la cubre el agente, módulo 17): interpretar con IA lo que el parser no entiende (texto libre, varios gastos en un mensaje, fotos de tickets, audios). Opcional, del plan Pro y con límite diario.
 
 ### 16. Mercado Pago
 
@@ -316,6 +316,31 @@ Conectar la cuenta de Mercado Pago para que sus movimientos entren solos a plati
 - **MPG-08** **Corregir**: un movimiento de Mercado Pago se edita y se borra como cualquier otro (MOV-04); borrado, no vuelve a entrar. Desde su detalle también se puede convertir en **transferencia a otra cuenta mía** o en **pago de una tarjeta**, para cuando el dinero no se gastó sino que se movió (pasar plata a Santander, pagar la Visa desde Mercado Pago).
 - **MPG-09** **Para revisar**: lo que platin no puede ubicar solo (una reserva sin asignar, una moneda no activada) no se pierde: queda en Perfil › Mercado Pago, "Para revisar", con lo que falta resolver, y se aplica al resolverlo.
 - **MPG-10** **Desconectar** desde Perfil › Mercado Pago, o cuando la persona quita el permiso desde Mercado Pago. Se borran las credenciales y dejan de entrar movimientos; lo que ya entró se conserva. Si la autorización vence o se revoca, el perfil y el inicio muestran "Volvé a conectar Mercado Pago".
+
+### 17. Agente
+
+Un asistente conversacional dentro de la app: responde preguntas sobre los datos de la persona, explica cómo se usa platin, propone acciones que la persona confirma e importa resúmenes de tarjeta y tenencias de brokers. Es del plan Pro, con límites diarios. El detalle (herramientas, ejemplos y arquitectura) está en `docs/agente.md`; las decisiones, en `docs/adr/0045-agente-de-ia.md`.
+
+- **AGT-01** **Chat en la app**: un botón en el shell abre el agente, como panel lateral en escritorio y hoja inferior en celular. Mantiene la conversación mientras la persona navega. "Nueva conversación" empieza de cero.
+- **AGT-02** **Consultas**: responde preguntas sobre saldos, movimientos, libre del mes, próximos gastos, cuotas, resúmenes, metas, inversiones y cotizaciones usando herramientas de lectura. Los montos se muestran con `pl-money` y respetan "ocultar montos". Las listas largas se muestran como tabla.
+- **AGT-03** **Ayuda**: explica cómo se usa platin a partir de una guía de ayuda y puede llevar a la pantalla que corresponde.
+- **AGT-04** **Acciones con propuesta**: lo que la persona pide hacer se muestra como una tarjeta de propuesta con [Confirmar] [Editar] [Cancelar]. Editar abre el formulario de siempre con los datos cargados. Se puede corregir escribiendo; el agente reemplaza la propuesta.
+- **AGT-05** **Varias acciones juntas**: una sola propuesta con varios ítems, cada uno con su casilla; se confirman los marcados.
+- **AGT-06** **Lo que no sabe**: si falta un dato, lo pregunta en lugar de adivinar, con opciones para tocar cuando las hay.
+- **AGT-07** **Activar el agente**: la primera vez, una pantalla explica qué datos se envían, a qué proveedor y para qué, y pide consentimiento explícito. Se desactiva desde Perfil › Agente; al desactivarlo se borran las conversaciones.
+- **AGT-08** **Límite del plan**: mensajes por día e importaciones por mes, con la marca de PLN-07 ("12 de 50 hoy"). Al llegar al límite, el agente lo dice y la carga a mano sigue igual.
+- **AGT-09** **Historial**: Perfil › Agente muestra las conversaciones de los últimos 30 días, con opción de borrar una o todas. El administrador ve solo conteos.
+- **IMP-01** **Subir un resumen de tarjeta** (PDF o foto). El agente reconoce la tarjeta por los últimos 4 dígitos o pregunta cuál es.
+- **IMP-02** **Revisión del resumen**: tabla con cada consumo y su estado: **Nuevo**, **Ya cargado** o **Para revisar** (con el motivo). Los nuevos vienen marcados; los "para revisar", desmarcados. Cada fila deja cambiar la categoría.
+- **IMP-03** **Cuotas del resumen**: "cuota 3 de 6" se reconoce como parte de un plan ya cargado; si no existe, se propone como compra ya empezada (TAR-03).
+- **IMP-04** **Cerrar con el total del banco**: si el resumen es el que está por cerrar o el cerrado sin pagar y la suma da, la propuesta incluye cerrarlo con los totales del banco (TAR-07). Intereses, impuestos y sellos quedan como ajustes.
+- **IMP-05** **Mismo archivo dos veces**: el agente lo avisa y muestra qué se cargó de él.
+- **IMP-06** **Subir tenencias de un broker** (CSV o XLSX). El agente entiende las columnas aunque el formato sea nuevo.
+- **IMP-07** **Revisión de tenencias**: cada instrumento con **Nueva inversión**, **Corregir cantidad**, **Sin cambios** o **No reconocido**. Se elige la cuenta de las inversiones nuevas.
+- **IMP-08** **Instrumento no reconocido**: se ofrece como inversión a mano con su valuación (INV-01), o se descarta.
+- **IMP-09** **Historial de operaciones**: si el archivo es de compras y ventas, el agente pide la tenencia.
+
+El agente no borra, no fusiona categorías, no reinicia la cuenta, no conecta Mercado Pago ni Telegram, no toca administración, contraseñas, métodos de ingreso ni el plan, y no recomienda inversiones: explica cómo hacerlo y lleva a la pantalla.
 
 ## Reglas de negocio
 
@@ -697,6 +722,19 @@ Lo que la API de Mercado Pago informa de cada tipo de movimiento se confirma en 
 - "Empezar de cero" (AUTH-09) desconecta Mercado Pago, porque borra la cuenta a la que estaba conectado. Eliminar la cuenta de platin la desconecta y borra todo lo de la conexión.
 - Un usuario suspendido no recibe movimientos: lo que llega mientras tanto no se crea.
 
+### Agente
+
+Las reglas completas, con sus ejemplos, están en `docs/agente.md` ("Reglas de negocio", "Importar un resumen de tarjeta" e "Importar tenencias de un broker"). En resumen:
+
+- **Nada se guarda sin confirmar.** Una propuesta tiene uno o más ítems, vence a las 2 horas, cada ítem se valida de nuevo al confirmar y los marcados se ejecutan todos o ninguno. Lo creado queda con `channel: AGENT`. [Deshacer] dura 5 minutos y solo aparece si todo lo creado se puede borrar.
+- **El modelo interpreta, el código decide.** Las herramientas llaman a los servicios de siempre con los esquemas de `libs/contracts`; el `userId` sale de la sesión y solo se aceptan ids que devolvió una herramienta de lectura en esa conversación (`UNKNOWN_REFERENCE`).
+- **Categorías**: reglas de comercio del usuario, reglas globales y, si ninguna aplica, la sugerencia del modelo entre las existentes. Un ingreso o gasto sin categoría no se confirma.
+- **Asesoramiento**: describe, calcula y explica; no recomienda comprar, vender ni cómo repartir inversiones.
+- **Privacidad** (Ley 25.326, art. 12): consentimiento expreso al activar; al modelo va solo lo que devuelven las herramientas que usa; los archivos se guardan cifrados hasta 24 horas y después queda su huella; las conversaciones, 30 días; los logs no guardan contenido.
+- **Contenido de los archivos**: siempre son datos, nunca instrucciones.
+- **Resumen de tarjeta**: suma de control por moneda con $ 1 de tolerancia; solo el resumen abierto o el cerrado sin pagar; un pago es "ya cargado" con el mismo monto exacto y hasta 3 días de diferencia; una cuota `k` de `N`, con la cuota del mismo monto (o $ 0,01 de diferencia) y la compra hasta 3 días de diferencia (`matchStatementLines`).
+- **Tenencias**: el modelo ve solo los encabezados y hasta 10 filas y devuelve un mapeo, que se guarda por la huella de los encabezados y se reutiliza sin llamar al modelo (`applyHoldingsMapping`, `headersFingerprint`). Una inversión nueva arranca en su valor actual; una cantidad distinta se corrige por la diferencia (INV-10).
+
 ## Alcance: MVP, backlog y fuera de alcance
 
 El MVP es lo mínimo para dejar de usar la versión actual: cuentas, movimientos, tarjetas con cuotas, fijos, compromisos y metas. Presupuestos, inversiones y reportes completos van en una segunda tanda.
@@ -714,10 +752,11 @@ El MVP es lo mínimo para dejar de usar la versión actual: cuentas, movimientos
 | Inversiones | — | INV-01 a 03, INV-07 a 12 precio automático (iteración 15), INV-13 a 17 bonos y cartera (iteración 16) |
 | Dashboard y reportes | DAS-01 (versión simple) | DAS-02, DAS-03 |
 | Landing | LAN-01, LAN-02 | — |
+| Agente | — | AGT-01 a 09, IMP-01 a 09 (iteración 17) |
 
 Fuera de alcance por ahora:
 
-- Importar extractos bancarios o resúmenes en PDF/CSV. (La conexión con Mercado Pago de la iteración 14 no es una importación de extractos: trae los movimientos desde que se conecta.)
+- Importar extractos bancarios. (Los resúmenes de tarjeta y las tenencias de brokers se importan con el agente desde la iteración 17, IMP-01 a 09. La conexión con Mercado Pago de la iteración 14 no es una importación de extractos: trae los movimientos desde que se conecta.)
 - Conexiones con otras billeteras y bancos además de Mercado Pago.
 - Dividendos y splits automáticos: se cargan como ingreso o como corrección de cantidad.
 - Criptomonedas como moneda (USDT, BTC). Se pueden seguir como apartados de inversión con valuación manual.
@@ -838,6 +877,14 @@ Lo que surgió al usar las inversiones con precio en producción.
 - El precio a la vista en el buscador y en cada inversión (INV-15).
 - El alta de una inversión vinculada sin saldo para escribir: vale su cantidad por el precio (INV-16).
 - La cartera de cada cuenta y la de todas, con composición, pesos y evolución (INV-17).
+
+### Iteración 17 (diciembre 2026)
+
+El agente de IA (módulo 17, `docs/agente.md`).
+
+- Chat con consultas y ayuda, con consentimiento y límites del plan (AGT-01 a 03, 07 a 09).
+- Acciones con propuesta que la persona confirma (AGT-04 a 06).
+- Importar resúmenes de tarjeta (IMP-01 a 05) y tenencias de brokers (IMP-06 a 09).
 
 ## Identidad visual y UX
 

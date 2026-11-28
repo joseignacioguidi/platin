@@ -1695,6 +1695,57 @@ Forma de trabajo:
 - Rama feat/fase-46-cartera. Todo en verde antes del PR, con capturas en escritorio (1440 px, claro y oscuro) y en celular (390 px) del detalle de la cuenta, de la pestaña Inversiones y de las dos carteras.
 ```
 
+## Iteración 17: el agente
+
+Un asistente conversacional dentro de la app: consultas, acciones con propuesta e importación de resúmenes de tarjeta y tenencias de brokers. La especificación está en `docs/agente.md` (módulo 17 de `docs/especificacion.md`) y las decisiones en `docs/adr/0045-agente-de-ia.md`.
+
+**Antes de la 47 (vos):** crear la clave de API de OpenAI y revisar que no use los datos para entrenar; cargarla en el `.env` y en Render (`AGENT_LLM_API_KEY`, los dos modelos y `AGENT_FILE_KEY`), nunca en el chat ni en el repo; la consulta legal del texto de consentimiento; y juntar resúmenes y archivos de brokers anonimizados para el set de evaluación.
+
+| Fase | Qué se construye | Casos de uso | Terminado cuando |
+| --- | --- | --- | --- |
+| 47 | Base del agente y consultas | AGT-01, 02, 03, 07, 08, 09 | Activo el agente aceptando el consentimiento, pregunto "¿qué gastos tengo la semana que viene?" y me lista los fijos, cuotas y programados correctos; con el plan sin `agent` no aparece; al llegar al límite diario lo dice |
+| 48 | Acciones con propuesta | AGT-04, 05, 06 | Escribo "cargame una compra en el súper de 15000", aparece la propuesta, confirmo y está en Movimientos con `channel: AGENT`; "café 3500 y nafta 12000 con la visa" da dos ítems; deshago y desaparecen |
+| 49 | Importar resumen de tarjeta | IMP-01 a 05 | Subo el resumen de noviembre de la Visa con 20 consumos de los que cargué 15: la revisión marca 15 ya cargados y 5 nuevos, una cuota 3/6 sin cargar se propone como compra ya empezada, confirmo y el resumen cierra con el total del banco |
+| 50 | Importar tenencias de un broker | IMP-06 a 09 | Subo la tenencia de un broker nuevo, reviso el mapeo y confirmo; subo otra del mismo broker y se importa sin llamar al modelo; un archivo de operaciones se rechaza con su mensaje |
+
+## Fase 47 — Base del agente y consultas
+
+**Terminado cuando:**
+- sin `AGENT_LLM_API_KEY`, la app funciona igual y no muestra el botón del agente;
+- con el plan Gratis el botón muestra la marca "Pro" y la API responde `FEATURE_NOT_IN_PLAN`;
+- la primera vez aparece el consentimiento (qué se envía, a quién y para qué); sin aceptarlo, `AGENT_NOT_ENABLED`;
+- "¿qué gastos tengo la semana que viene?" usa `proximos_compromisos` y la respuesta llega en streaming;
+- al llegar a los mensajes del día, el agente responde `AGENT_LIMIT_REACHED` y la web muestra "50 de 50 hoy";
+- Perfil › Agente lista las conversaciones de 30 días, borra una o todas y desactiva el agente (borra todo);
+- el aislamiento entre usuarios está probado para conversaciones y herramientas.
+
+## Fase 48 — Acciones con propuesta
+
+**Terminado cuando:**
+- "cargame una compra en el súper de 15000" da una propuesta; al confirmar el gasto queda con `channel: AGENT`;
+- "café 3500 y nafta 12000 con la visa" da dos ítems; desmarco uno y solo se crea el otro;
+- si un ítem falla al confirmar, no se crea nada y la tarjeta dice cuál falló;
+- un id que no vino de una herramienta de lectura da `UNKNOWN_REFERENCE`;
+- una propuesta vencida no se confirma; [Deshacer] borra lo creado durante 5 minutos;
+- [Editar] abre el formulario de siempre con los datos de la propuesta.
+
+## Fase 49 — Importar resumen de tarjeta
+
+**Terminado cuando:**
+- el ejemplo de la Visa de noviembre de `docs/agente.md` pasa como test literal de `matchStatementLines`;
+- la suma de control avisa cuando no coincide y entonces no se ofrece cerrar;
+- un resumen más viejo que el cerrado sin pagar se rechaza; el mismo archivo dos veces avisa;
+- confirmar crea los nuevos (con las cuotas ya empezadas) y cierra con los totales y los ajustes;
+- el archivo se borra al confirmar o a las 24 horas y queda su huella.
+
+## Fase 50 — Importar tenencias de un broker
+
+**Terminado cuando:**
+- `applyHoldingsMapping` y `headersFingerprint` tienen tests con números `1.234,56` y `1,234.56`;
+- un formato nuevo llama al modelo una vez; el mismo formato después no lo llama;
+- la revisión muestra nueva inversión, corregir cantidad, sin cambios y no reconocido; las nuevas arrancan en su valor actual;
+- un archivo de operaciones responde con el mensaje de IMP-09; un XLS viejo pide XLSX o CSV.
+
 ## Después del MVP
 
 La segunda tanda de la especificación, en fases chicas que se pueden hacer en cualquier orden. Los prompts siguen el mismo molde que las fases anteriores: leer `CLAUDE.md` y la sección de la especificación, plan primero, rama propia, PR con todo en verde.
