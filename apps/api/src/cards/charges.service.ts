@@ -28,7 +28,7 @@ import { AppException } from '../common/app-exception';
 import { ClockService } from '../common/clock.service';
 import { afterCursor, decodeCursor, encodeCursor } from '../common/cursor';
 import { cardCurrency, date, money, toDbDate, toDbPeriod } from '../common/serialize';
-import type { CreditCard, Prisma } from '../generated/prisma/client';
+import type { Channel, CreditCard, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CardsService } from './cards.service';
 import { StatementsService } from './statements.service';
@@ -46,7 +46,7 @@ export interface NewCharge {
   fixedId?: string;
   fixedPeriod?: Date;
   /** Where it came in (ADR 0026); the app by default. */
-  channel?: 'APP' | 'TELEGRAM';
+  channel?: Channel;
 }
 
 interface Plan {
@@ -95,7 +95,7 @@ export class ChargesService {
     userId: string,
     cardId: string,
     request: CreateChargeRequest,
-    channel: 'APP' | 'TELEGRAM',
+    channel: Channel,
   ): Promise<string> {
     const card = await this.cards.getActive(userId, cardId);
     await this.categories.getOwned(userId, request.categoryId, 'EXPENSE');

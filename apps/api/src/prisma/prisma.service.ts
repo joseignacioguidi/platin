@@ -45,9 +45,13 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
    * Runs `work` in one transaction shared by every service it calls: all its writes are kept or
    * none is (the agent's proposals). Nested calls join the open transaction.
    */
-  inTransaction<T>(work: () => Promise<T>): Promise<T> {
-    if (ambient.getStore()) return work();
-    return this.$transaction((tx) => ambient.run(tx, work), { maxWait: 10_000, timeout: 30_000 });
+  inTransaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    const open = ambient.getStore();
+    if (open) return work(open);
+    return this.$transaction((tx) => ambient.run(tx, () => work(tx)), {
+      maxWait: 10_000,
+      timeout: 30_000,
+    });
   }
 
   async onModuleDestroy(): Promise<void> {

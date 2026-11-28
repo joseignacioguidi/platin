@@ -5,11 +5,12 @@ import type { AgentMessage } from '@platin/contracts';
 import { parseLocalDate } from '@platin/domain';
 import { formatDate, PlMoney } from '@platin/web-ui';
 import { agentLines } from './agent-text';
+import { ProposalCard } from './proposal-card';
 
 /** One message of the conversation: its text, tables, links and options (AGT-02, 03, 06). */
 @Component({
   selector: 'pl-agent-message',
-  imports: [PlMoney, RouterLink, LucideArrowRight],
+  imports: [PlMoney, RouterLink, LucideArrowRight, ProposalCard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-2' },
   template: `
@@ -40,6 +41,9 @@ import { agentLines } from './agent-text';
           </p>
         }
       </div>
+      @if (message().proposal; as proposal) {
+        <pl-proposal-card [proposal]="proposal" />
+      }
       @for (block of message().blocks; track $index) {
         @switch (block.kind) {
           @case ('table') {

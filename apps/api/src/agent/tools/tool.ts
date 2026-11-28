@@ -1,5 +1,6 @@
-import type { AgentBlock } from '@platin/contracts';
-import type { LocalDate } from '@platin/domain';
+import type { AgentBlock, ProposalItemView } from '@platin/contracts';
+import type { AgentResult, LocalDate } from '@platin/domain';
+import type { Prisma } from '../../generated/prisma/client';
 import { z } from 'zod';
 import type { LlmTool } from '../llm/llm-client';
 
@@ -12,6 +13,20 @@ export interface ToolContext {
   knownIds: Set<string>;
   /** Tables, links and choices the answer will show. */
   blocks: AgentBlock[];
+  /** The items the action tools added in this turn (AGT-04, 05). */
+  items: DraftItem[];
+}
+
+/** An item prepared by an action tool: what to run when confirming and how to show it. */
+export interface PreparedAction {
+  /** JSON saved with the proposal and given back to `execute`. */
+  input: unknown;
+  view: ProposalItemView;
+}
+
+export interface DraftItem extends PreparedAction {
+  id: string;
+  tool: string;
 }
 
 /** Read tools run at once and their result goes back to the model. */
@@ -32,7 +47,25 @@ export interface UiTool<S extends z.ZodType = z.ZodType> {
   run(context: ToolContext, input: z.output<S>): AgentBlock;
 }
 
-export type AgentTool = ReadTool | UiTool;
+/**
+ * Action tools never write when the model calls them (AGT-04): `prepare` checks the data and
+ * describes the item; `execute` runs it when the person confirms, inside the proposal's
+ * transaction, and says what it created.
+ */
+export interface ActionTool<S extends z.ZodType = z.ZodType> {
+  kind: 'action';
+  name: string;
+  description: string;
+  input: S;
+  prepare(context: ToolContext, input: z.output<S>): Promise<PreparedAction>;
+  execute(tx: Prisma.TransactionClient, userId: string, input: unknown): Promise<AgentResult[]>;
+}
+
+export type AgentTool = ReadTool | UiTool | ActionTool;
+
+export function actionTool<S extends z.ZodType>(tool: Omit<ActionTool<S>, 'kind'>): ActionTool {
+  return { kind: 'action', ...tool } as unknown as ActionTool;
+}
 
 export function readTool<S extends z.ZodType>(tool: Omit<ReadTool<S>, 'kind'>): ReadTool {
   return { kind: 'read', ...tool } as unknown as ReadTool;

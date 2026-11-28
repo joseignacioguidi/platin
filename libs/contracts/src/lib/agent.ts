@@ -105,6 +105,90 @@ export const agentBlockSchema = z.discriminatedUnion('kind', [
 export type AgentCell = z.infer<typeof agentCellSchema>;
 export type AgentBlock = z.infer<typeof agentBlockSchema>;
 
+// ---------- Proposals (AGT-04 to 06) ----------
+
+/** What the web needs to show an item and to open its form ("Editar"). */
+export const proposalItemViewSchema = z.object({
+  /** "Gasto", "Consumo con tarjeta", "Transferencia", "Nueva meta"… */
+  title: z.string(),
+  /** The main amount, if it has one. */
+  amount: z
+    .object({ amount: z.string(), currency: z.enum(CURRENCIES as [Currency, ...Currency[]]) })
+    .nullable(),
+  /** The rest, one detail each: "Supermercado", "Visa", "3 cuotas", "hoy". */
+  details: z.array(z.string()),
+  /** An income or expense without a category cannot be confirmed (AGT-06). */
+  missingCategory: z.boolean(),
+  /** The kind of category it takes, for the one to choose (only new incomes, expenses and charges). */
+  categoryKind: z.enum(['EXPENSE', 'INCOME']).nullable(),
+  /** "Editar" opens the quick entry with this draft (only new incomes, expenses and charges). */
+  draft: z
+    .object({
+      type: z.enum(['EXPENSE', 'INCOME']),
+      amount: z.string(),
+      currency: z.enum(CURRENCIES as [Currency, ...Currency[]]),
+      source: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('ACCOUNT'), id: uuidSchema }),
+        z.object({ kind: z.literal('CARD'), id: uuidSchema }),
+      ]),
+      pocketId: uuidSchema.nullable(),
+      installments: z.number().int(),
+      date: localDateSchema,
+      description: z.string(),
+      categoryId: uuidSchema.nullable(),
+    })
+    .nullable(),
+  /** The data it touches, so the web reloads it after confirming or undoing. */
+  affects: z.array(z.string()),
+});
+
+export const proposalItemStatusSchema = z.enum(['PENDING', 'DONE', 'FAILED', 'EDITED']);
+
+export const proposalItemSchema = z.object({
+  id: uuidSchema,
+  tool: z.string(),
+  checked: z.boolean(),
+  status: proposalItemStatusSchema,
+  view: proposalItemViewSchema,
+  /** Why it failed when confirming (AGT-04: nothing was created). */
+  error: z.string().nullable(),
+});
+
+export const proposalStatusSchema = z.enum(['OPEN', 'CONFIRMED', 'CANCELLED', 'EXPIRED', 'UNDONE']);
+
+export const agentProposalSchema = z.object({
+  id: uuidSchema,
+  status: proposalStatusSchema,
+  items: z.array(proposalItemSchema),
+  expiresAt: z.string(),
+  confirmedAt: z.string().nullable(),
+  /** Until when "Deshacer" works; null when it cannot be undone. */
+  undoUntil: z.string().nullable(),
+});
+
+/** POST /agent/proposals/:id/confirm: the checked items (AGT-05). */
+export const confirmProposalRequestSchema = z.object({
+  itemIds: z.array(uuidSchema).min(1, 'Marcá al menos uno'),
+});
+
+/** PATCH /agent/proposals/:id/items/:itemId: mark it, change its category or say it was edited. */
+export const updateProposalItemRequestSchema = z
+  .object({
+    checked: z.boolean(),
+    categoryId: uuidSchema,
+    /** Saved from its form ("Editar"): it no longer goes with the proposal. */
+    edited: z.literal(true),
+  })
+  .partial();
+
+export const proposalItemParamSchema = z.object({ id: uuidSchema, itemId: uuidSchema });
+
+export type ProposalItemView = z.infer<typeof proposalItemViewSchema>;
+export type ProposalItem = z.infer<typeof proposalItemSchema>;
+export type AgentProposal = z.infer<typeof agentProposalSchema>;
+export type ConfirmProposalRequest = z.infer<typeof confirmProposalRequestSchema>;
+export type UpdateProposalItemRequest = z.infer<typeof updateProposalItemRequestSchema>;
+
 // ---------- Conversations and messages (AGT-01, AGT-09) ----------
 
 export const agentMessageSchema = z.object({
@@ -112,6 +196,8 @@ export const agentMessageSchema = z.object({
   role: z.enum(['USER', 'ASSISTANT']),
   content: z.string(),
   blocks: z.array(agentBlockSchema),
+  /** AGT-04: the proposal this answer made, if any. */
+  proposal: agentProposalSchema.nullable(),
   createdAt: z.string(),
 });
 

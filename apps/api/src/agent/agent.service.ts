@@ -6,10 +6,12 @@ import {
   type AgentConversation,
   type AgentConversationSummary,
   type AgentMessage,
+  type AgentProposal,
   type AgentStatus,
   type AgentStreamEvent,
 } from '@platin/contracts';
 import type { Currency } from '@platin/domain';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AppException } from '../common/app-exception';
 import { ClockService } from '../common/clock.service';
@@ -26,6 +28,8 @@ import {
   type LlmToolCall,
   LlmUnavailableError,
 } from './llm/llm-client';
+import { ProposalsService } from './proposals.service';
+import { ActionTools } from './tools/action-tools';
 import { ReadTools } from './tools/read-tools';
 import { type AgentTool, idsIn, type ToolContext, toLlmTool } from './tools/tool';
 import { UI_TOOLS } from './tools/ui-tools';
@@ -65,9 +69,13 @@ export class AgentService {
     private readonly entitlements: EntitlementsService,
     private readonly config: AgentConfig,
     @Inject(LLM_CLIENT) private readonly llm: LlmClient | null,
+    private readonly proposals: ProposalsService,
     readTools: ReadTools,
+    actionTools: ActionTools,
   ) {
-    this.tools = new Map([...readTools.all(), ...UI_TOOLS].map((tool) => [tool.name, tool]));
+    this.tools = new Map(
+      [...readTools.all(), ...UI_TOOLS, ...actionTools.all()].map((tool) => [tool.name, tool]),
+    );
   }
 
   // ---------- Status and activation (AGT-07, AGT-08) ----------
@@ -137,9 +145,16 @@ export class AgentService {
       orderBy: { seq: 'asc' },
     });
     // The assistant's tool calls are steps of an answer, not messages to show.
+    const shown = messages.filter((message) => message.toolCalls === null);
+    const proposals = await this.proposals.byIds(
+      userId,
+      shown.map((message) => message.proposalId).filter((value): value is string => !!value),
+    );
     return {
       ...toSummary(row),
-      messages: messages.filter((message) => message.toolCalls === null).map(toMessage),
+      messages: shown.map((message) =>
+        toMessage(message, message.proposalId ? (proposals.get(message.proposalId) ?? null) : null),
+      ),
     };
   }
 
@@ -215,6 +230,7 @@ export class AgentService {
       today: this.clock.today(),
       knownIds: new Set(conversation.knownIds),
       blocks: [],
+      items: [],
     };
     const messages: LlmMessage[] = [
       {
@@ -223,7 +239,7 @@ export class AgentService {
           today: context.today,
           baseCurrency: user.baseCurrency as Currency,
           name: user.name,
-          actions: false,
+          actions: true,
         }),
       },
       ...(await this.history(conversation.id)),
@@ -277,12 +293,17 @@ export class AgentService {
       }
     }
 
+    // AGT-04/05: what the action tools prepared is one proposal, shown with this answer.
+    const proposal = context.items.length
+      ? await this.proposals.create(userId, conversation.id, context.items)
+      : null;
     const saved = await this.prisma.agentMessage.create({
       data: {
         conversationId: conversation.id,
         role: 'ASSISTANT',
         content: content || 'No pude armar una respuesta. Probá de nuevo con otras palabras.',
         blocks: context.blocks as unknown as Prisma.InputJsonValue,
+        proposalId: proposal?.id ?? null,
         inputTokens: tokens.inputTokens,
         outputTokens: tokens.outputTokens,
       },
@@ -295,7 +316,7 @@ export class AgentService {
     this.logger.log(
       `Agent answered conversation ${conversation.id}: ${tokens.inputTokens} in, ${tokens.outputTokens} out`,
     );
-    return toMessage(saved);
+    return toMessage(saved, proposal ? this.proposals.toDto(proposal) : null);
   }
 
   /** Validates the model's arguments with the tool's schema and runs it. */
@@ -322,6 +343,34 @@ export class AgentService {
       if (tool.kind === 'ui') {
         context.blocks.push(tool.run(context, parsed.data));
         return { ok: true, result: 'Listo: se muestra debajo de tu respuesta.' };
+      }
+      if (tool.kind === 'action') {
+        // Only ids that a read tool returned in this conversation (UNKNOWN_REFERENCE).
+        const unknown = idsIn(JSON.stringify(parsed.data)).filter((id) => !context.knownIds.has(id));
+        if (unknown.length) {
+          return {
+            ok: false,
+            code: 'UNKNOWN_REFERENCE',
+            detail: `Unknown ids: ${unknown.join(', ')}. Look them up with a read tool first.`,
+          };
+        }
+        const prepared = await tool.prepare(context, parsed.data);
+        context.items.push({ id: randomUUID(), tool: tool.name, ...prepared });
+        return {
+          ok: true,
+          result: {
+            added: prepared.view.title,
+            details: prepared.view.details,
+            amount: prepared.view.amount,
+            ...(prepared.view.missingCategory
+              ? {
+                  missingCategory:
+                    'Falta la categoría: la persona la elige en la propuesta, o preguntale con ofrecer_opciones.',
+                }
+              : {}),
+            note: 'Quedó en la propuesta; nada se guarda hasta que la persona confirme.',
+          },
+        };
       }
       return { ok: true, result: await tool.run(context, parsed.data) };
     } catch (error) {
@@ -411,13 +460,14 @@ function toSummary(row: ConversationRow): AgentConversationSummary {
   };
 }
 
-function toMessage(row: MessageRow): AgentMessage {
+function toMessage(row: MessageRow, proposal: AgentProposal | null = null): AgentMessage {
   const blocks = blocksSchema.safeParse(row.blocks ?? []);
   return {
     id: row.id,
     role: row.role === 'USER' ? 'USER' : 'ASSISTANT',
     content: row.content,
     blocks: blocks.success ? (blocks.data as AgentBlock[]) : [],
+    proposal,
     createdAt: row.createdAt.toISOString(),
   };
 }

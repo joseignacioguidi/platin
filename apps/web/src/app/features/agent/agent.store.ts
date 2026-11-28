@@ -12,11 +12,13 @@ import {
   type AgentConversation,
   type AgentConversationSummary,
   type AgentMessage,
+  type AgentProposal,
   type AgentStatus,
   type AgentStreamEvent,
 } from '@platin/contracts';
 import { firstValueFrom } from 'rxjs';
 import { API } from '../../core/api';
+import { type DataKey, RefreshBus } from '../../core/data/refresh-bus';
 import { errorMessage } from '../../core/errors';
 import { AGENT_ERRORS, AGENT_TEXTS } from './agent.texts';
 
@@ -34,6 +36,7 @@ export interface PendingAnswer {
 @Injectable({ providedIn: 'root' })
 export class AgentStore {
   private readonly http = inject(HttpClient);
+  private readonly bus = inject(RefreshBus);
 
   readonly status = signal<AgentStatus | null>(null);
   readonly conversationId = signal<string | null>(null);
@@ -112,6 +115,68 @@ export class AgentStore {
     this.newConversation();
   }
 
+  // ---------- Proposals (AGT-04, 05) ----------
+
+  /** Confirms the checked items; on success, reloads what they touched. */
+  async confirm(proposal: AgentProposal, itemIds: string[]): Promise<AgentProposal> {
+    const result = await firstValueFrom(
+      this.http.post<AgentProposal>(`${API}/agent/proposals/${proposal.id}/confirm`, { itemIds }),
+    );
+    this.replace(result);
+    if (result.status === 'CONFIRMED') this.invalidate(result);
+    return result;
+  }
+
+  async updateItem(
+    proposal: AgentProposal,
+    itemId: string,
+    changes: { checked?: boolean; categoryId?: string; edited?: true },
+  ): Promise<AgentProposal> {
+    const result = await firstValueFrom(
+      this.http.patch<AgentProposal>(
+        `${API}/agent/proposals/${proposal.id}/items/${itemId}`,
+        changes,
+      ),
+    );
+    this.replace(result);
+    return result;
+  }
+
+  async cancel(proposal: AgentProposal): Promise<void> {
+    this.replace(
+      await firstValueFrom(
+        this.http.post<AgentProposal>(`${API}/agent/proposals/${proposal.id}/cancel`, {}),
+      ),
+    );
+  }
+
+  async undo(proposal: AgentProposal): Promise<void> {
+    const result = await firstValueFrom(
+      this.http.post<AgentProposal>(`${API}/agent/proposals/${proposal.id}/undo`, {}),
+    );
+    this.replace(result);
+    this.invalidate(proposal);
+  }
+
+  /** BOT-03 in the agent: "la próxima vez *coto* va a Supermercado". */
+  async createRule(pattern: string, categoryId: string): Promise<void> {
+    await firstValueFrom(this.http.post(`${API}/merchant-rules`, { pattern, categoryId }));
+    this.bus.invalidate('text-entry', 'categories');
+  }
+
+  private replace(proposal: AgentProposal): void {
+    this.messages.update((list) =>
+      list.map((message) => (message.proposal?.id === proposal.id ? { ...message, proposal } : message)),
+    );
+  }
+
+  private invalidate(proposal: AgentProposal): void {
+    const keys = new Set(
+      proposal.items.filter((item) => item.status === 'DONE').flatMap((item) => item.view.affects),
+    );
+    this.bus.invalidate(...([...keys] as DataKey[]));
+  }
+
   /** AGT-02: sends a message and reads the answer as it arrives. */
   send(text: string): Promise<void> {
     const content = text.trim();
@@ -185,6 +250,7 @@ function localMessage(content: string): AgentMessage {
     role: 'USER',
     content,
     blocks: [],
+    proposal: null,
     createdAt: new Date().toISOString(),
   };
 }

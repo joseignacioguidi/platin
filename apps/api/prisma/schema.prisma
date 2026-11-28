@@ -946,8 +946,9 @@ model AgentConversation {
   lastMessageAt DateTime @default(now())
   createdAt     DateTime @default(now())
 
-  user     User           @relation(fields: [userId], references: [id], onDelete: Restrict)
-  messages AgentMessage[]
+  user      User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  messages  AgentMessage[]
+  proposals AgentProposal[]
 
   @@index([userId, lastMessageAt])
 }
@@ -966,13 +967,45 @@ model AgentMessage {
   toolCallId     String?
   /// ASSISTANT: what the web shows besides the text (tables, choices, links), validated with Zod.
   blocks         Json?
+  /// ASSISTANT: the proposal this answer made (AGT-04).
+  proposalId     String?          @db.Uuid
   inputTokens    Int              @default(0)
   outputTokens   Int              @default(0)
   createdAt      DateTime         @default(now())
 
   conversation AgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  proposal     AgentProposal?    @relation(fields: [proposalId], references: [id], onDelete: SetNull)
 
   @@index([conversationId, seq])
+}
+
+enum ProposalStatus {
+  OPEN
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+  UNDONE
+}
+
+/// AGT-04/05: what the agent prepared; nothing is created until the person confirms it.
+model AgentProposal {
+  id             String         @id @default(uuid()) @db.Uuid
+  userId         String         @db.Uuid
+  conversationId String         @db.Uuid
+  /// The items (tool, validated input, view, checked, status), validated with Zod when read.
+  items          Json
+  status         ProposalStatus @default(OPEN)
+  /// What confirming created or changed (AgentResult[]), for "Deshacer".
+  results        Json?
+  expiresAt      DateTime
+  confirmedAt    DateTime?
+  createdAt      DateTime       @default(now())
+
+  conversation AgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  messages     AgentMessage[]
+
+  @@index([userId, status])
+  @@index([conversationId])
 }
 
 /// AGT-08: messages a day and imports (counted on the day they happen) per user.
