@@ -29,6 +29,7 @@ import {
   LlmUnavailableError,
 } from './llm/llm-client';
 import { ProposalsService } from './proposals.service';
+import { HoldingsImportService } from './holdings-import.service';
 import { StatementImportService } from './statement-import.service';
 import { UploadsService } from './uploads.service';
 import { ActionTools } from './tools/action-tools';
@@ -76,13 +77,25 @@ export class AgentService {
     readTools: ReadTools,
     actionTools: ActionTools,
     statements: StatementImportService,
+    holdings: HoldingsImportService,
   ) {
     this.tools = new Map(
-      [...readTools.all(), statements.tool(), ...UI_TOOLS, ...actionTools.all()].map((tool) => [
+      [
+        ...readTools.all(),
+        statements.tool(),
+        holdings.tool(),
+        ...UI_TOOLS,
+        ...actionTools.all(),
+      ].map((tool) => [
         tool.name,
         tool,
       ]),
     );
+  }
+
+  /** The tools as the model sees them (the evaluation set uses the same ones). */
+  toolDefinitions() {
+    return [...this.tools.values()].map(toLlmTool);
   }
 
   // ---------- Status and activation (AGT-07, AGT-08) ----------

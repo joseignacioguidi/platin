@@ -16,6 +16,7 @@ import { CategoriesStore } from '../categories/categories.store';
 import { QuickEntryLauncher } from '../quick-entry/quick-entry-launcher';
 import { AgentInline } from './agent-inline';
 import { AgentStore } from './agent.store';
+import { HoldingsReview } from './holdings-review';
 import { StatementReview } from './statement-review';
 import { AGENT_TEXTS } from './agent.texts';
 
@@ -32,7 +33,7 @@ interface RuleOffer {
  */
 @Component({
   selector: 'pl-proposal-card',
-  imports: [PlButton, PlMoney, PlCategorySelect, AgentInline, StatementReview],
+  imports: [PlButton, PlMoney, PlCategorySelect, AgentInline, StatementReview, HoldingsReview],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -42,13 +43,23 @@ interface RuleOffer {
       [attr.aria-label]="t.title"
     >
       @if (p.review; as review) {
-        <pl-statement-review
-          [review]="review"
-          [proposal]="p"
-          [busy]="busy()"
-          (toggled)="setChecked($event.item, $event.checked)"
-          (category)="setCategory($event.item, $event.categoryId)"
-        />
+        @if (review.kind === 'STATEMENT') {
+          <pl-statement-review
+            [review]="review"
+            [proposal]="p"
+            [busy]="busy()"
+            (toggled)="setChecked($event.item, $event.checked)"
+            (category)="setCategory($event.item, $event.categoryId)"
+          />
+        } @else {
+          <pl-holdings-review
+            [review]="review"
+            [proposal]="p"
+            [busy]="busy() || store.sending()"
+            (toggled)="setChecked($event.item, $event.checked)"
+            (remap)="remap()"
+          />
+        }
       }
       <ul class="flex flex-col divide-y divide-line-soft">
         @for (item of listed(); track item.id) {
@@ -162,7 +173,7 @@ export class ProposalCard {
   readonly proposal = input.required<AgentProposal>();
 
   protected readonly t = AGENT_TEXTS.proposal;
-  private readonly store = inject(AgentStore);
+  protected readonly store = inject(AgentStore);
   private readonly quickEntry = inject(QuickEntryLauncher);
   private readonly today = inject(Today);
   protected readonly categories = inject(CategoriesStore);
@@ -176,7 +187,12 @@ export class ProposalCard {
   /** With a review table (IMP-02), its rows are the items; the list shows the rest (the closing). */
   protected readonly listed = computed(() => {
     const proposal = this.proposal();
-    const inTable = new Set(proposal.review?.lines.map((line) => line.itemId) ?? []);
+    const review = proposal.review;
+    const inTable = new Set(
+      review?.kind === 'STATEMENT'
+        ? review.lines.map((line) => line.itemId)
+        : (review?.rows.map((row) => row.itemId) ?? []),
+    );
     return proposal.items.filter((item) => !inTable.has(item.id));
   });
   protected readonly checkedCount = computed(
@@ -226,6 +242,11 @@ export class ProposalCard {
       .items.filter((item) => item.status === 'PENDING' && item.checked)
       .map((item) => item.id);
     return this.run(() => this.store.confirm(this.proposal(), ids));
+  }
+
+  /** IMP-06: "las columnas están mal" — the agent reads the file with a new mapping. */
+  protected remap(): void {
+    void this.store.send(AGENT_TEXTS.holdings.wrongColumnsText);
   }
 
   protected cancel(): Promise<void> {

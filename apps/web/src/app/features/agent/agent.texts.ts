@@ -92,6 +92,30 @@ export const AGENT_TEXTS = {
     include: (description: string) => `Incluir ${description}`,
     category: (description: string) => `Categoría de ${description}`,
   },
+  /** IMP-07: the review table of a broker's holdings. */
+  holdings: {
+    title: (file: string) => `Tenencia · ${file}`,
+    savedMapping: 'Formato conocido',
+    newMapping: 'Formato nuevo: revisá que las columnas estén bien',
+    account: (name: string) => `las nuevas van a ${name}`,
+    skipped: (count: number) => (count === 1 ? '1 fila no es un instrumento' : `${count} filas no son instrumentos`),
+    quantity: (units: string) => `Cantidad ${units}`,
+    current: (units: string) => `en platin ${units}`,
+    status: {
+      NEW: 'Nueva inversión',
+      ADJUST: 'Corregir cantidad',
+      SAME: 'Sin cambios',
+      UNRECOGNIZED: 'No reconocido',
+      REVIEW: 'Para revisar',
+    } as Record<string, string>,
+    reasons: {
+      SEVERAL_INSTRUMENTS: 'hay más de un instrumento con ese nombre',
+      SEVERAL_INVESTMENTS: 'tenés más de una inversión vinculada a ese instrumento',
+    } as Record<string, string>,
+    include: (name: string) => `Incluir ${name}`,
+    wrongColumns: 'Las columnas están mal',
+    wrongColumnsText: 'Las columnas del archivo quedaron mal, leelo de nuevo.',
+  },
   /** AGT-04 to 06: the proposal card. */
   proposal: {
     title: 'Propuesta del agente',

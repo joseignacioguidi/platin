@@ -42,6 +42,9 @@ export const PROPOSAL_TEXTS = {
   newRule: (pattern: string, category: string) => `Regla: "${pattern}" va a ${category}`,
   editRule: 'Editar regla de comercio',
   aliases: 'Nombres para escribir',
+  newInvestment: (symbol: string, units: string) => `Nueva inversión: ${units} ${symbol}`,
+  newManualInvestment: (name: string) => `Nueva inversión a mano: ${name}`,
+  adjustUnits: (symbol: string, difference: string) => `Corregir cantidad de ${symbol}: ${difference}`,
 };
 
 /** The fields an edit changes, in words. */

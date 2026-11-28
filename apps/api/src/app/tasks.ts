@@ -1,10 +1,17 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { runAgentEvaluation } from '../agent/evaluation';
 import { InvestmentsService } from '../investments/investments.service';
 import { AppModule } from './app.module';
 
 /** One-off maintenance tasks that run with the API's own services (no HTTP server). */
 const TASKS: Record<string, (app: TaskContext, args: readonly string[]) => Promise<void>> = {
+  /** Iteration 17: the agent's evaluation set against the real model (scripts/agent-eval). */
+  'agent-eval': (app, args) => {
+    const dir = args.find((arg) => arg.startsWith('--dir='))?.slice('--dir='.length);
+    if (!dir) throw new Error('Pass --dir=<folder with conversation.json and advice.json>');
+    return runAgentEvaluation(app, dir);
+  },
   /** INV-16 (ADR 0042): values the linked investments at market today. */
   'reconcile-linked-investments': async (app, args) => {
     const dryRun = args.includes('--dry-run');

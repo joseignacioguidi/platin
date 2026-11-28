@@ -1048,6 +1048,20 @@ model AgentDailyUsage {
   @@id([userId, day])
 }
 
+/// IMP-06: how to read a broker's file, by the fingerprint of its headers. Only column names, never
+/// data of a person: global (userId null) or a person's own, which wins ("las columnas están mal").
+model ImportMapping {
+  id          String   @id @default(uuid()) @db.Uuid
+  fingerprint String
+  userId      String?  @db.Uuid
+  /// HoldingsMapping (with its sheet), validated with Zod when read.
+  mapping     Json
+  createdAt   DateTime @default(now())
+
+  @@unique([fingerprint, userId])
+  @@index([fingerprint])
+}
+
 /// The terms of a term deposit (INV-12). One to one with the pocket.
 model TermDeposit {
   pocketId  String   @id @db.Uuid

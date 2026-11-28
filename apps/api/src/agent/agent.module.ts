@@ -22,6 +22,7 @@ import { AgentService } from './agent.service';
 import { LLM_CLIENT } from './llm/llm-client';
 import { ProposalsController } from './proposals.controller';
 import { ProposalsService } from './proposals.service';
+import { HoldingsImportService } from './holdings-import.service';
 import { StatementImportService } from './statement-import.service';
 import { UploadsService } from './uploads.service';
 import { ActionTools } from './tools/action-tools';
@@ -55,6 +56,7 @@ import { ReadTools } from './tools/read-tools';
     ProposalsService,
     UploadsService,
     StatementImportService,
+    HoldingsImportService,
     { provide: AgentConfig, inject: [AppConfig], useFactory: agentConfigFrom },
     { provide: LLM_CLIENT, inject: [AppConfig], useFactory: llmClientFrom },
   ],

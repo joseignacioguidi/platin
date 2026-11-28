@@ -267,7 +267,61 @@ export const statementReviewSchema = z.object({
   closeItemId: uuidSchema.nullable(),
 });
 
-export const agentReviewSchema = z.discriminatedUnion('kind', [statementReviewSchema]);
+/** IMP-06: how the files model says to read a broker's file (only column names). */
+export const holdingsMappingSchema = z.object({
+  fileType: z.enum(['HOLDINGS', 'OPERATIONS']),
+  /** The sheet of an Excel file (null for a CSV). */
+  sheet: z.string().max(100).nullable(),
+  /** 0-based row of the headers. */
+  headerRow: z.number().int().min(0).max(50),
+  columns: z.object({
+    ticker: z.string().max(100).nullable(),
+    description: z.string().max(100).nullable(),
+    type: z.string().max(100).nullable(),
+    quantity: z.string().max(100),
+    price: z.string().max(100).nullable(),
+    value: z.string().max(100).nullable(),
+    currency: z.string().max(100).nullable(),
+    cost: z.string().max(100).nullable(),
+  }),
+  numberFormat: z.enum(['COMMA_DECIMAL', 'DOT_DECIMAL']),
+});
+export type HoldingsMappingDto = z.infer<typeof holdingsMappingSchema>;
+
+/** IMP-07: an instrument of the file and what platin proposes for it. */
+export const holdingsReviewRowSchema = z.object({
+  ticker: z.string().nullable(),
+  description: z.string().nullable(),
+  quantity: z.string(),
+  value: moneySchema.nullable(),
+  status: z.enum(['NEW', 'ADJUST', 'SAME', 'UNRECOGNIZED', 'REVIEW']),
+  /** The instrument of the catalog it is. */
+  instrument: z.string().nullable(),
+  /** The units platin has now (ADJUST, SAME). */
+  current: z.string().nullable(),
+  /** What it does not know (REVIEW: two investments linked to it, two instruments…). */
+  reason: z.string().nullable(),
+  itemId: uuidSchema.nullable(),
+});
+
+export const holdingsReviewSchema = z.object({
+  kind: z.literal('HOLDINGS'),
+  fileName: z.string(),
+  /** Where the new investments go. */
+  accountName: z.string().nullable(),
+  /** SAVED: a mapping already known for this format, without calling the model. */
+  mapping: z.enum(['SAVED', 'MODEL']),
+  /** Rows that were not instruments (totals, subtotals). */
+  skipped: z.number().int(),
+  rows: z.array(holdingsReviewRowSchema),
+});
+
+export const agentReviewSchema = z.discriminatedUnion('kind', [
+  statementReviewSchema,
+  holdingsReviewSchema,
+]);
+export type HoldingsReviewRow = z.infer<typeof holdingsReviewRowSchema>;
+export type HoldingsReview = z.infer<typeof holdingsReviewSchema>;
 export type StatementReviewLine = z.infer<typeof statementReviewLineSchema>;
 export type StatementReview = z.infer<typeof statementReviewSchema>;
 export type AgentReview = z.infer<typeof agentReviewSchema>;
