@@ -23,7 +23,8 @@ Fecha: 2026-11-28 · Iteración 16, fase 45 (INV-13 a INV-16). Completa el ADR 0
 - **Un cobro con unidades es un error de validación** (`VALIDATION_FAILED`, 400), no `PAYOUT_NOT_ALLOWED`. `PAYOUT_NOT_ALLOWED` (422) es para el origen (que no sea un bono o una ON vinculados) o el destino (que no sea el saldo de una cuenta).
 - **El script de corrección corre el bundle de la API en modo tarea.** `node main.js --task=reconcile-linked-investments [--dry-run]` levanta los servicios de Nest sin el servidor HTTP y llama a `InvestmentsService.reconcileLinked`, que valúa con la misma lógica que `GET /investments`. `apps/api/scripts/reconcile-linked-investments.mjs` solo busca `main.js` y lo llama.
   - En local: `pnpm nx run api:reconcile-investments --args="--dry-run"`.
-  - En Render: el Dockerfile copia el script a `/app/scripts/`; desde la shell del servicio, `node scripts/reconcile-linked-investments.mjs --dry-run`.
+  - Contra producción, desde una máquina local (la shell de Render es paga): con `main` compilado (`pnpm nx build api`), en `apps/api`, `DATABASE_URL="<url de Neon>" node scripts/reconcile-linked-investments.mjs --dry-run`. La variable que se pasa así le gana a la del `.env`. Hay que usar la misma versión que está deployada y no guardar la URL de Neon en el `.env`.
+  - El Dockerfile también copia el script a `/app/scripts/`, por si algún día se usa la shell del servicio.
   - A diferencia de las escrituras del usuario, el script sí refresca los precios viejos (usa `GET /investments` por dentro).
   - Lista cada inversión vinculada con su saldo, su valor y la diferencia. `OK` si coinciden, `NO_PRICE` si todavía no tiene precio, `VALUED_TODAY` si ya tiene una valuación de hoy (no se puede registrar otra en la misma fecha).
 - **"Cobro de renta o amortización" es un modo de la hoja de "Retirar"** (`MoveSheet` con `payout`), no una hoja nueva: pide lo mismo (cuenta, monto, fecha, y los dos montos si las monedas son distintas) y no pide cantidad.
@@ -34,5 +35,6 @@ Fecha: 2026-11-28 · Iteración 16, fase 45 (INV-13 a INV-16). Completa el ADR 0
 ## Consecuencias
 
 - Migración `20261128120000_bonds_and_payouts`: los dos valores de `InstrumentType` (antes de `OTHER`), `Transfer.payout` y la restricción `Transfer_payout_without_units`.
-- Para corregir producción, después del deploy: correr el script con `--dry-run`, revisar la lista y correrlo sin `--dry-run`.
+- **Correr el script en producción es opcional.** Sin él, las inversiones vinculadas que ya estaban cargadas muestran su valor de mercado en Inversiones desde el deploy, pero su saldo (Cuentas, patrimonio) queda desfasado hasta la primera apertura del mes siguiente: la valuación automática de fin de mes (INV-11) lo lleva al valor de mercado del último día del mes. El script solo adelanta esa corrección a hoy. Si se corre, primero con `--dry-run`.
+- Otra forma de adelantarla sin el script: en cada inversión vinculada, "Pasar a manual" y volver a vincularla con el mismo instrumento y la misma cantidad (vincular la valúa a mercado ese día). No sirve si tiene correcciones de cantidad, porque "Pasar a manual" las borra.
 - Si Data912 cambia la forma de los tickers, los tests con el panel guardado lo van a mostrar.
