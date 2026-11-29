@@ -628,6 +628,57 @@ describe('Mercado Pago connection (MPG-01 to 10)', () => {
       expect(await balanceOf(ctx.app, ana, wallet.pockets[0].id)).toBe('110000.00');
     });
 
+    it('un rescate que entró como ingreso pasa a ser una transferencia desde la reserva', async () => {
+      const vacaciones = await addPocket(ctx.app, ana, wallet.id, {
+        name: 'Vacaciones',
+        initialBalance: '50000',
+      });
+      const rescue = payment({ kind: 'INCOME', amount: '20000.00', description: 'Vacaciones' });
+      await arrive([rescue]);
+      const [row] = await movements(ana, '?type=INCOME');
+      const res = await api()
+        .post(`/api/v1/transactions/${row.id}/convert`)
+        .send({ to: 'RESERVE', toPocketId: vacaciones.id })
+        .expect(200);
+      expect(await balanceOf(ctx.app, ana, vacaciones.id)).toBe('30000.00');
+      expect(await balanceOf(ctx.app, ana, wallet.pockets[0].id)).toBe('120000.00');
+      expect(await externalOf(rescue.externalId)).toMatchObject({
+        transferId: res.body.transferId,
+        transactionId: null,
+      });
+      const [transfer] = await movements();
+      expect(transfer).toMatchObject({ kind: 'TRANSFER', id: res.body.transferId });
+    });
+
+    it('un gasto que fue a una reserva pasa a ser una transferencia hacia ella', async () => {
+      const vacaciones = await addPocket(ctx.app, ana, wallet.id, { name: 'Vacaciones' });
+      await arrive([payment({ amount: '5000.00' })]);
+      const [row] = await movements(ana, '?type=EXPENSE');
+      await api()
+        .post(`/api/v1/transactions/${row.id}/convert`)
+        .send({ to: 'RESERVE', toPocketId: vacaciones.id })
+        .expect(200);
+      expect(await balanceOf(ctx.app, ana, vacaciones.id)).toBe('5000.00');
+      expect(await balanceOf(ctx.app, ana, wallet.pockets[0].id)).toBe('95000.00');
+    });
+
+    it('a una reserva de otra cuenta, o al saldo mismo, no se convierte (404)', async () => {
+      const other = await createAccount(ctx.app, ana, { name: 'Brubank' });
+      const foreign = await addPocket(ctx.app, ana, other.id, { name: 'Viaje' });
+      await arrive([payment({ kind: 'INCOME', amount: '100.00' })]);
+      const [row] = await movements(ana, '?type=INCOME');
+      for (const pocketId of [foreign.id, wallet.pockets[0].id]) {
+        await api()
+          .post(`/api/v1/transactions/${row.id}/convert`)
+          .send({ to: 'RESERVE', toPocketId: pocketId })
+          .expect(404);
+      }
+      await api()
+        .post(`/api/v1/transactions/${row.id}/convert`)
+        .send({ to: 'RESERVE' })
+        .expect(400);
+    });
+
     it('el pago de la Visa pasa a ser "el pago de una tarjeta" y el resumen cierra', async () => {
       const otros = await category(ctx.app, ana, 'Otros gastos');
       const visa = (
@@ -874,6 +925,10 @@ describe('Mercado Pago connection (MPG-01 to 10)', () => {
       await theirs
         .post(`/api/v1/transactions/${anaMovement.id}/convert`)
         .send({ to: 'TRANSFER', toAccountId: wallet.id })
+        .expect(404);
+      await theirs
+        .post(`/api/v1/transactions/${anaMovement.id}/convert`)
+        .send({ to: 'RESERVE', toPocketId: wallet.pockets[0].id })
         .expect(404);
       const external = await ctx.prisma.externalMovement.findFirstOrThrow({
         where: { userId: ana.id, status: 'APPLIED' },

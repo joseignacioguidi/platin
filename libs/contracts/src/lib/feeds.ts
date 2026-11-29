@@ -90,20 +90,28 @@ export const retryHeldResponseSchema = z.object({
 
 /**
  * MPG-08: an income or expense that came from the institution is really money moved: to
- * (or from) another account of mine, or the payment of a card statement.
+ * (or from) another account of mine, to (or from) a reserve of the same account, or the
+ * payment of a card statement.
  */
 export const convertTransactionRequestSchema = z
   .object({
-    to: z.enum(['TRANSFER', 'CARD_PAYMENT']),
+    to: z.enum(['TRANSFER', 'RESERVE', 'CARD_PAYMENT']),
     /** TRANSFER: the other account (its balance in the movement currency). */
     toAccountId: uuidSchema.optional(),
+    /** RESERVE: a reserve of the movement's account, in its currency. */
+    toPocketId: uuidSchema.optional(),
     /** CARD_PAYMENT: the statement it paid. */
     statementId: uuidSchema.optional(),
   })
-  .refine((body) => (body.to === 'TRANSFER' ? !!body.toAccountId : !!body.statementId), {
-    message: 'Elegí la cuenta o el resumen',
-    path: ['to'],
-  });
+  .refine(
+    (body) =>
+      body.to === 'TRANSFER'
+        ? !!body.toAccountId
+        : body.to === 'RESERVE'
+          ? !!body.toPocketId
+          : !!body.statementId,
+    { message: 'Elegí la cuenta, la reserva o el resumen', path: ['to'] },
+  );
 
 export const convertTransactionResponseSchema = z.object({ transferId: uuidSchema });
 

@@ -163,6 +163,9 @@ const INPUT =
           <button plButton="secondary" size="sm" type="button" (click)="convert('TRANSFER')">
             {{ feed.isTransfer }}
           </button>
+          <button plButton="secondary" size="sm" type="button" (click)="convert('RESERVE')">
+            {{ feed.isReserve }}
+          </button>
           @if (categoryKind() === 'EXPENSE') {
             <button plButton="secondary" size="sm" type="button" (click)="convert('CARD_PAYMENT')">
               {{ feed.isCardPayment }}
@@ -375,7 +378,12 @@ export class MovementSheet {
     this.ref.close();
     this.sheet.open(ConvertMovementSheet, {
       data: { movement: this.movement, to } satisfies ConvertMovementData,
-      ariaLabel: to === 'TRANSFER' ? this.feed.isTransfer : this.feed.isCardPayment,
+      ariaLabel:
+        to === 'TRANSFER'
+          ? this.feed.isTransfer
+          : to === 'RESERVE'
+            ? this.feed.isReserve
+            : this.feed.isCardPayment,
     });
   }
 

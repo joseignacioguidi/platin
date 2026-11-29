@@ -46,7 +46,27 @@ export interface MpPayment {
     total_paid_amount?: number | null;
   } | null;
   refunds?: { id: number | string; amount: number; date_created: string; status?: string | null }[];
+  /** "partition_transfer" moves money between the balance and a reserve (ADR 0038). */
+  operation_type?: string | null;
+  amounts?: {
+    payer?: {
+      transaction_source?: { partitions?: MpPartition[] | null } | null;
+    } | null;
+    collector?: { transaction_destination?: MpPartition | null } | null;
+  } | null;
 }
+
+/**
+ * Where a partition transfer takes money from or puts it: "available" is the balance and
+ * "available_for_pots" a reserve, named by its subpartition.
+ */
+interface MpPartition {
+  partition?: string | null;
+  fund_partition?: string | null;
+  subpartition?: { id?: string | null; name?: string | null } | null;
+}
+
+const RESERVE_PARTITION = 'available_for_pots';
 
 /** Statuses of a payment whose money moved (refunds come as their own movements). */
 const SETTLED = new Set([
@@ -72,10 +92,42 @@ function personName(payer: MpPayment['payer']): string | null {
 }
 
 /**
+ * A move between the balance and a reserve (MPG-05): the person pays themselves, so it is told
+ * apart by the partitions, not by collector and payer. Into a reserve the destination is the
+ * reserve; out of one, the source. Null when neither side is a reserve.
+ */
+function normalizeReserveTransfer(
+  payment: MpPayment,
+  currency: Currency,
+  approvedAt: string,
+): ExternalMovementInput | null {
+  const destination = payment.amounts?.collector?.transaction_destination;
+  const source = payment.amounts?.payer?.transaction_source?.partitions?.find(
+    (partition) => partition.partition === RESERVE_PARTITION,
+  );
+  const into = destination?.fund_partition === RESERVE_PARTITION;
+  const reserve = into ? destination?.subpartition : source?.subpartition;
+  const amount = amountOf(payment.transaction_amount, currency);
+  if (!reserve?.id || !amount) return null;
+  const name = reserve.name?.trim() || null;
+  return {
+    externalId: String(payment.id),
+    kind: into ? 'RESERVE_IN' : 'RESERVE_OUT',
+    amount,
+    currency,
+    date: localDateAt(new Date(approvedAt)),
+    occurredAt: new Date(approvedAt).toISOString(),
+    description: name ?? 'Reserva',
+    externalReserveId: reserve.id,
+    reserveName: name,
+  };
+}
+
+/**
  * A payment as platin movements (the "Mercado Pago" rule): when the person is the collector it
  * is money in (net of fees); when they are the payer, money out (what they paid). Each refund
- * is a movement of its own, the other way. Reserves, currency changes and yields are not in
- * the payments API: phase 40 has to confirm where they come from (ADR 0037).
+ * is a movement of its own, the other way. A partition transfer is a move between the balance
+ * and a reserve (ADR 0038). Currency changes and yields are not read yet.
  */
 export function normalizePayment(
   payment: MpPayment,
@@ -84,6 +136,10 @@ export function normalizePayment(
   const currency = currencyOf(payment.currency_id);
   const approvedAt = payment.date_approved ?? null;
   if (!currency || !approvedAt || !SETTLED.has(payment.status)) return [];
+  if (payment.operation_type === 'partition_transfer') {
+    const reserve = normalizeReserveTransfer(payment, currency, approvedAt);
+    return reserve ? [reserve] : [];
+  }
   const isCollector = String(payment.collector_id ?? '') === externalUserId;
   const isPayer = String(payment.payer?.id ?? '') === externalUserId;
   if (!isCollector && !isPayer) return [];

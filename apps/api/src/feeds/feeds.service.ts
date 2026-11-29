@@ -403,7 +403,8 @@ export class FeedsService {
 
   /**
    * MPG-08: an income or expense that came from the institution was money moved: it becomes a
-   * transfer to (or from) another account, or the payment of a card statement. The link moves
+   * transfer to (or from) another account or a reserve of its own account, or the payment of a
+   * card statement. The link moves
    * to the new transfer, so it never comes in again.
    */
   async convert(
@@ -465,6 +466,34 @@ export class FeedsService {
             userId,
             fromPocketId: out ? row.pocketId : other.id,
             toPocketId: out ? other.id : row.pocketId,
+            amountOut: row.amount,
+            amountIn: row.amount,
+            currencyIn: row.currency,
+            date: row.date,
+            description: row.description,
+          },
+        });
+        transferId = transfer.id;
+      } else if (request.to === 'RESERVE') {
+        // Money that went into (an expense) or came out of (an income) a reserve of the same
+        // account: a reserve rescue that came in as an income, for instance (MPG-05).
+        const reserve = await tx.pocket.findFirst({
+          where: {
+            id: request.toPocketId as string,
+            userId,
+            accountId: row.pocket.accountId,
+            kind: { not: 'AVAILABLE' },
+            currency: row.currency,
+            archivedAt: null,
+          },
+        });
+        if (!reserve) throw AppException.notFound('Reserve not found');
+        const into = row.type === 'EXPENSE';
+        const transfer = await tx.transfer.create({
+          data: {
+            userId,
+            fromPocketId: into ? row.pocketId : reserve.id,
+            toPocketId: into ? reserve.id : row.pocketId,
             amountOut: row.amount,
             amountIn: row.amount,
             currencyIn: row.currency,
