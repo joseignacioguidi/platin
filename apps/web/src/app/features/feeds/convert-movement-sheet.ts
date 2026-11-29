@@ -19,12 +19,13 @@ import { FEED_MOVEMENT_TEXTS } from './feeds.texts';
 
 export interface ConvertMovementData {
   movement: TransactionMovement;
-  to: 'TRANSFER' | 'CARD_PAYMENT';
+  to: 'TRANSFER' | 'RESERVE' | 'CARD_PAYMENT';
 }
 
 /**
  * MPG-08: an income or expense from Mercado Pago that was money moved, not spent: a transfer
- * to (or from) another account, or the payment of a closed card statement.
+ * to (or from) another account or a reserve of the same account, or the payment of a closed
+ * card statement.
  */
 @Component({
   selector: 'pl-convert-movement-sheet',
@@ -33,7 +34,9 @@ export interface ConvertMovementData {
   template: `
     <pl-sheet>
       <h2 class="text-xl font-extrabold">{{ title }}</h2>
-      <p class="text-[15px] text-muted">{{ t.transferHint }}</p>
+      <p class="text-[15px] text-muted">
+        {{ data.to === 'RESERVE' ? t.reserveHint : t.transferHint }}
+      </p>
 
       @if (data.to === 'TRANSFER') {
         <pl-select
@@ -42,6 +45,17 @@ export interface ConvertMovementData {
           [value]="accountId()"
           (valueChange)="accountId.set($event)"
         />
+      } @else if (data.to === 'RESERVE') {
+        @if (reserveOptions().length > 0) {
+          <pl-select
+            [label]="t.reserve"
+            [options]="reserveOptions()"
+            [value]="pocketId()"
+            (valueChange)="pocketId.set($event)"
+          />
+        } @else {
+          <p class="text-sm text-muted">{{ t.noReserves }}</p>
+        }
       } @else {
         <pl-select
           [label]="t.card"
@@ -84,10 +98,15 @@ export class ConvertMovementSheet {
   protected readonly title =
     this.data.to === 'CARD_PAYMENT'
       ? this.t.isCardPayment
-      : this.data.movement.type === 'INCOME'
-        ? this.t.transferInTitle
-        : this.t.transferTitle;
+      : this.data.to === 'RESERVE'
+        ? this.data.movement.type === 'INCOME'
+          ? this.t.reserveOutTitle
+          : this.t.reserveTitle
+        : this.data.movement.type === 'INCOME'
+          ? this.t.transferInTitle
+          : this.t.transferTitle;
   protected readonly accountId = signal<string | null>(null);
+  protected readonly pocketId = signal<string | null>(null);
   protected readonly cardId = signal<string | null>(null);
   protected readonly statementId = signal<string | null>(null);
   private readonly statements = signal<StatementSummary[]>([]);
@@ -107,6 +126,16 @@ export class ConvertMovementSheet {
           ),
       )
       .map((account) => ({ value: account.id, label: account.name })),
+  );
+  /** Reserves of the movement's own account, in its currency. */
+  protected readonly reserveOptions = computed<PlSelectOption[]>(() =>
+    (
+      this.accounts
+        .accounts()
+        .find((account) => account.id === this.data.movement.pocket.accountId)?.pockets ?? []
+    )
+      .filter((p) => p.kind !== 'AVAILABLE' && p.currency === this.data.movement.currency)
+      .map((p) => ({ value: p.id, label: p.name })),
   );
   protected readonly cardOptions = computed<PlSelectOption[]>(() =>
     this.cards.cards().map((card) => ({ value: card.id, label: card.name })),
@@ -128,7 +157,11 @@ export class ConvertMovementSheet {
       }));
   });
   protected readonly ready = computed(() =>
-    this.data.to === 'TRANSFER' ? !!this.accountId() : !!this.statementId(),
+    this.data.to === 'TRANSFER'
+      ? !!this.accountId()
+      : this.data.to === 'RESERVE'
+        ? !!this.pocketId()
+        : !!this.statementId(),
   );
 
   protected async pickCard(cardId: string | null): Promise<void> {
@@ -154,7 +187,9 @@ export class ConvertMovementSheet {
         this.data.movement.id,
         this.data.to === 'TRANSFER'
           ? { to: 'TRANSFER', toAccountId: this.accountId() as string }
-          : { to: 'CARD_PAYMENT', statementId: this.statementId() as string },
+          : this.data.to === 'RESERVE'
+            ? { to: 'RESERVE', toPocketId: this.pocketId() as string }
+            : { to: 'CARD_PAYMENT', statementId: this.statementId() as string },
       );
       this.ref.close(true);
     } catch (error) {

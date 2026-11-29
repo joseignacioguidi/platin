@@ -2,7 +2,8 @@
 // personal account? Not production code: it runs on your machine, against your own account.
 //
 //   pnpm nx run api:mp-probe --args="auth"          OAuth with PKCE; keeps the token in .mp-probe/
-//   pnpm nx run api:mp-probe --args="fetch"         queries the candidate endpoints (last 30 days)
+//   pnpm nx run api:mp-probe --args="fetch"         queries the candidate endpoints (last 30 days);
+//                                                   uses MP_PROBE_ACCESS_TOKEN instead, if set
 //   pnpm nx run api:mp-probe --args="refresh"       renews the token with the refresh token
 //   pnpm nx run api:mp-probe --args="webhook"       receives webhooks (behind an HTTPS tunnel)
 //   pnpm nx run api:mp-probe --args="webhook --fail"  same, answering 500 to see the retries
@@ -245,8 +246,25 @@ function summarizePayments(body: unknown): unknown {
   }));
 }
 
+/**
+ * The OAuth token from "auth" or, when Mercado Pago only accepts an HTTPS redirect and there is
+ * no tunnel, the app owner's production access token (MP_PROBE_ACCESS_TOKEN), which reads the
+ * owner's own account. That one is never written to disk.
+ */
+async function probeToken(): Promise<{ access_token: string; user_id: number }> {
+  const ownerToken = process.env['MP_PROBE_ACCESS_TOKEN'];
+  if (!ownerToken) return loadToken();
+  const { status, body } = await get(ownerToken, '/users/me');
+  const id = (body as { id?: number }).id;
+  if (status !== 200 || id === undefined) {
+    throw new Error(`users/me answered ${status} with MP_PROBE_ACCESS_TOKEN.`);
+  }
+  return { access_token: ownerToken, user_id: id };
+}
+
 async function fetchAll(): Promise<void> {
-  const { access_token: token, user_id: userId } = loadToken();
+  const { access_token: token, user_id: userId } = await probeToken();
+  mkdirSync(DIR, { recursive: true });
   writeFileSync(
     ANON_FILE,
     `# Mercado Pago: salida anonimizada de la prueba (${new Date().toISOString().slice(0, 10)})\n`,

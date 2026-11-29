@@ -128,6 +128,90 @@ describe('normalizePayment (regla "Mercado Pago")', () => {
   });
 });
 
+// Recorded from a personal account (ADR 0038), anonymized: ids, names and amounts made up.
+const RESERVE = 'b3c1f0a2-5d4e-4f6a-9b8c-7d6e5f4a3b2c';
+
+function reserveTransfer(into: boolean, overrides: Partial<MpPayment> = {}): MpPayment {
+  const reserve = { id: RESERVE, name: 'Vacaciones' };
+  return {
+    id: 456,
+    status: 'approved',
+    operation_type: 'partition_transfer',
+    currency_id: 'ARS',
+    transaction_amount: 4000,
+    // Mercado Pago answers in -04:00: 23:10 there is already the 30th in Buenos Aires.
+    date_approved: '2026-11-29T23:10:00.000-04:00',
+    description: null,
+    collector_id: Number(ME),
+    payer: { id: ME },
+    transaction_details: { total_paid_amount: 4000, net_received_amount: 4000 },
+    amounts: {
+      payer: {
+        transaction_source: {
+          partitions: [
+            into
+              ? { partition: 'available' }
+              : { partition: 'available_for_pots', subpartition: reserve },
+          ],
+        },
+      },
+      collector: {
+        transaction_destination: into
+          ? { fund_partition: 'available_for_pots', subpartition: reserve }
+          : { fund_partition: 'available' },
+      },
+    },
+    ...overrides,
+  };
+}
+
+describe('normalizePayment: reservas (MPG-05)', () => {
+  it('poner plata en una reserva es RESERVE_IN con la reserva de Mercado Pago', () => {
+    expect(normalizePayment(reserveTransfer(true), ME)).toEqual([
+      {
+        externalId: '456',
+        kind: 'RESERVE_IN',
+        amount: '4000.00',
+        currency: 'ARS',
+        date: '2026-11-30',
+        occurredAt: '2026-11-30T03:10:00.000Z',
+        description: 'Vacaciones',
+        externalReserveId: RESERVE,
+        reserveName: 'Vacaciones',
+      },
+    ]);
+  });
+
+  it('sacar de una reserva es RESERVE_OUT, no un ingreso', () => {
+    const [movement] = normalizePayment(reserveTransfer(false), ME);
+    expect(movement).toMatchObject({
+      kind: 'RESERVE_OUT',
+      amount: '4000.00',
+      externalReserveId: RESERVE,
+      reserveName: 'Vacaciones',
+    });
+  });
+
+  it('se reconoce aunque la búsqueda como pagador no traiga collector ni payer', () => {
+    const [movement] = normalizePayment(
+      reserveTransfer(false, { collector_id: null, payer: { id: null } }),
+      ME,
+    );
+    expect(movement?.kind).toBe('RESERVE_OUT');
+  });
+
+  it('sin nombre de la reserva usa "Reserva"; sin reserva en ningún lado no crea nada', () => {
+    const unnamed = reserveTransfer(true);
+    const destination = unnamed.amounts?.collector?.transaction_destination;
+    if (destination?.subpartition) destination.subpartition.name = null;
+    expect(normalizePayment(unnamed, ME)[0]).toMatchObject({
+      description: 'Reserva',
+      reserveName: null,
+    });
+    expect(normalizePayment(reserveTransfer(true, { amounts: null }), ME)).toEqual([]);
+  });
+});
+
 describe('MercadoPagoProvider por HTTP', () => {
   function provider(responses: { status: number; body?: unknown }[]) {
     const calls: { url: string; init?: RequestInit }[] = [];
