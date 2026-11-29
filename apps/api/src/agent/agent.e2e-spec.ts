@@ -150,6 +150,13 @@ describe('agent: base and queries (AGT-01 to 03, 07 to 09)', () => {
       const toolResult = second.messages.find((m) => m.role === 'tool');
       expect(toolResult?.content).toContain('Alquiler');
       expect(second.tools.map((t) => t.name)).toContain('proximos_compromisos');
+      // Providers reject a tool whose parameters are not an object at the root.
+      for (const tool of second.tools) {
+        expect({ tool: tool.name, type: tool.parameters['type'] }).toEqual({
+          tool: tool.name,
+          type: 'object',
+        });
+      }
     });
 
     it('keeps the conversation: the second message carries the first one', async () => {

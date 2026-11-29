@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import type { ReasoningEffort } from 'openai/resources/shared';
 import type {
   ChatCompletionContentPart,
   ChatCompletionMessageParam,
@@ -19,14 +20,18 @@ import {
 export interface OpenAiLlmOptions {
   apiKey: string;
   baseURL?: string;
+  /** Sent with every chat turn when set (AGENT_CHAT_REASONING_EFFORT). */
+  chatReasoningEffort?: ReasoningEffort;
 }
 
 /** Chat Completions with tools (OpenAI or any API compatible with it, ADR 0045). */
 export class OpenAiLlmClient implements LlmClient {
   readonly provider: string;
   private readonly client: OpenAI;
+  private readonly chatReasoningEffort: ReasoningEffort | undefined;
 
   constructor(options: OpenAiLlmOptions) {
+    this.chatReasoningEffort = options.chatReasoningEffort;
     this.client = new OpenAI({
       apiKey: options.apiKey,
       baseURL: options.baseURL,
@@ -45,6 +50,7 @@ export class OpenAiLlmClient implements LlmClient {
         tools: request.tools.length ? request.tools.map(toTool) : undefined,
         stream: true,
         stream_options: { include_usage: true },
+        ...(this.chatReasoningEffort ? { reasoning_effort: this.chatReasoningEffort } : {}),
       });
     } catch (error) {
       throw new LlmUnavailableError(error);

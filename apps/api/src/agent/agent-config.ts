@@ -16,6 +16,10 @@ export function agentConfigFrom(config: AppConfig): AgentConfig {
 
 /** The real client, or `null` without a key: then the agent does not exist (AGENT_UNAVAILABLE). */
 export function llmClientFrom(config: AppConfig): LlmClient | null {
-  const { AGENT_LLM_API_KEY: apiKey, AGENT_LLM_BASE_URL: baseURL } = config.env;
-  return apiKey ? new OpenAiLlmClient({ apiKey, baseURL }) : null;
+  const {
+    AGENT_LLM_API_KEY: apiKey,
+    AGENT_LLM_BASE_URL: baseURL,
+    AGENT_CHAT_REASONING_EFFORT: chatReasoningEffort,
+  } = config.env;
+  return apiKey ? new OpenAiLlmClient({ apiKey, baseURL, chatReasoningEffort }) : null;
 }
