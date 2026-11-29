@@ -30,6 +30,15 @@ export async function runAgentEvaluation(app: INestApplicationContext, dir: stri
   };
 
   const ask = async (text: string, withTools: boolean) => {
+    try {
+      return await turn(text, withTools);
+    } catch (error) {
+      // The provider's own message says what it rejected (a tool schema, a parameter).
+      const cause = (error as { cause?: { message?: string } }).cause?.message;
+      throw new Error(cause ? `The AI provider rejected the request: ${cause}` : String(error));
+    }
+  };
+  const turn = async (text: string, withTools: boolean) => {
     let answer = '';
     let calls: string[] = [];
     for await (const event of llm.chat({

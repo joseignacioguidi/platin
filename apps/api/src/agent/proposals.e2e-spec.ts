@@ -365,7 +365,7 @@ describe('agent: actions with a proposal (AGT-04 to 06)', () => {
     const goal = (
       await ask(
         'una meta para el auto',
-        { tools: [{ name: 'gestionar_meta', args: { action: 'create', data: { name: 'Auto', targetAmount: '10000', currency: 'USD', targetPeriod: '2027-12', pocketIds: [] } } }] },
+        { tools: [{ name: 'gestionar_meta', args: { input: { action: 'create', data: { name: 'Auto', targetAmount: '10000', currency: 'USD', targetPeriod: '2027-12', pocketIds: [] } } } }] },
         { text: 'Listo.' },
       )
     ).proposal as AgentProposal;

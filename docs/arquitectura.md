@@ -1493,6 +1493,7 @@ Vercel y Render despliegan solos al hacer push a `main` (integración con GitHub
 | `AGENT_LLM_API_KEY` | Render, local | Clave del proveedor de IA (OpenAI). Sin ella o sin los modelos, el agente está apagado (iteración 17) |
 | `AGENT_LLM_BASE_URL` | Render, local | Opcional: URL de otra API compatible con la de OpenAI |
 | `AGENT_CHAT_MODEL`, `AGENT_FILES_MODEL` | Render, local | Modelo de la conversación y modelo para leer resúmenes y armar mapeos |
+| `AGENT_CHAT_REASONING_EFFORT` | Render, local | Opcional: el razonamiento del modelo de conversación (`none`, `low`…). GPT-6 Terra y Luna necesitan `none` para usar herramientas en Chat Completions |
 | `AGENT_FILE_KEY` | Render, local | 32 bytes en base64 para cifrar los archivos subidos al agente. Obligatoria con `AGENT_LLM_API_KEY` |
 
 En local: `docker compose` con Postgres, `.env` a partir de `.env.example`, y `nx serve api` + `nx serve web` con proxy de `/api` al puerto de la API.

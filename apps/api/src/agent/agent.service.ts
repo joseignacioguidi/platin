@@ -34,7 +34,7 @@ import { StatementImportService } from './statement-import.service';
 import { UploadsService } from './uploads.service';
 import { ActionTools } from './tools/action-tools';
 import { ReadTools } from './tools/read-tools';
-import { type AgentTool, idsIn, type ToolContext, toLlmTool } from './tools/tool';
+import { type AgentTool, idsIn, type ToolContext, toLlmTool, toolArguments } from './tools/tool';
 import { UI_TOOLS } from './tools/ui-tools';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -380,7 +380,7 @@ export class AgentService {
     } catch {
       return { ok: false, code: 'INVALID_ARGUMENTS', detail: 'The arguments are not valid JSON' };
     }
-    const parsed = tool.input.safeParse(args);
+    const parsed = tool.input.safeParse(toolArguments(tool, args));
     if (!parsed.success) {
       return {
         ok: false,

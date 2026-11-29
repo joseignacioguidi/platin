@@ -111,6 +111,11 @@ const baseEnvSchema = z.object({
   AGENT_LLM_BASE_URL: optionalString.pipe(z.url().optional()),
   AGENT_CHAT_MODEL: optionalString,
   AGENT_FILES_MODEL: optionalString,
+  // Reasoning of the chat model. Some models (OpenAI's GPT-6 Terra and Luna) only take tools in
+  // Chat Completions with "none"; empty sends nothing and the model uses its default.
+  AGENT_CHAT_REASONING_EFFORT: optionalString.pipe(
+    z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']).optional(),
+  ),
   // 32 bytes in base64 to encrypt the files uploaded to the agent. Generate with: openssl rand -base64 32
   AGENT_FILE_KEY: optionalString.pipe(
     z
