@@ -75,13 +75,15 @@ Catorce módulos; cada caso de uso tiene un código para referenciarlo en el pla
   1. **Vos**: nombre y email como texto, con un lápiz para editar el nombre en el mismo lugar ("Guardar" y "Cancelar"). El email no se edita.
   2. **Monedas y cotización**: moneda base, cotización para valuar dólares y con qué monedas trabajás. Todo se guarda al tocarlo, sin botón.
   3. **Personalización**: Categorías (cuántas de gastos y de ingresos) y Reglas, cada una abre su pantalla.
-  4. **Telegram** (BOT-01 a 06): estado del vínculo con "Cambiar de Telegram" y "Desvincular" en la misma fila, y los mensajes no entendidos.
-  5. **Mercado Pago** (iteración 14, MPG-01 a 10): estado de la conexión con la cuenta de platin elegida, "Conectar" o "Desconectar", las reservas y a qué reserva de platin va cada una, "Para revisar" y el uso del día en el plan Gratis.
+  4. **Integraciones**: una sola tarjeta, "Conectá tus apps para que platin cargue movimientos por vos.", con una fila por app separada por un divisor. Cada fila tiene el logo de la app, su nombre, el estado ("Sin vincular" / "No conectado", o un punto verde y "Vinculado como … · desde DD/MM/AAAA"; solo "Vinculado" si falta el dato), un botón "Vincular" o "Desvincular" y la lista de lo que hace. Una app que el servidor no tiene configurada no aparece.
+     - **Telegram** (BOT-01 a 06): "Vincular" muestra el código; vinculado, debajo van "Cambiar de Telegram" y los mensajes no entendidos.
+     - **Mercado Pago** (iteración 14, MPG-01 a 10): "Vincular" lleva directo a autorizar y la vuelta cae en Perfil › Mercado Pago para elegir la cuenta. "Desvincular" pide confirmación en la fila. Si falta la cuenta o hay que volver a conectar, el botón dice "Elegir cuenta" o "Volver a conectar". "Ver Mercado Pago" abre su pantalla, con la conexión, las reservas y a qué reserva de platin va cada una, "Para revisar" y el uso del día en el plan Gratis.
+  5. **Agente** (iteración 17, AGT-07 y AGT-09): activar, desactivar, historial y uso del plan; ver `docs/agente.md`.
   6. **Tu plan** (PLN-03) en un renglón: nombre del plan, "Cambiar de plan" y una frase con el uso ("Usás 4 cuentas, 13 reservas…"; con límites, "3 de 5 cuentas").
   7. **Ingreso y seguridad** (AUTH-07, AUTH-08): Google y Contraseña, cada una en una fila; "Definir" abre el campo de la contraseña. Al final, "Cerrar sesión".
   8. **Zona peligrosa** (AUTH-09), separada y al final.
 
-  En escritorio, la tarjeta del nombre a todo el ancho y debajo dos columnas: Monedas y cotización, Personalización, Telegram y Mercado Pago a la izquierda; plan, ingreso y seguridad y zona peligrosa a la derecha. En celular, una columna con el título de cada grupo fuera de su tarjeta. El modo oscuro no está en el perfil: es un botón de ícono al pie de la barra lateral y un interruptor en "Más".
+  En escritorio, la tarjeta del nombre a todo el ancho y debajo dos columnas: Monedas y cotización, Personalización, Integraciones y Agente a la izquierda; plan, ingreso y seguridad y zona peligrosa a la derecha. En celular, una columna con el título de cada grupo fuera de su tarjeta. El modo oscuro no está en el perfil: es un botón de ícono al pie de la barra lateral y un interruptor en "Más".
 
 ### 2. Cuentas y apartados
 
