@@ -33,9 +33,9 @@ export class MercadoPagoIntegration implements Integration {
   readonly id = 'mercado-pago';
   readonly name = t.title;
   readonly logo = '/brand/mercado-pago.svg';
-  /** Its thin outline gets lost on a pale square: white on the full color, a bit larger. */
-  readonly logoClass = 'bg-mercado-pago';
-  readonly logoSize = 26;
+  readonly logoClass = 'bg-mercado-pago/12';
+  /** The mark is a wide ellipse: larger, so it fills the square like Telegram's circle. */
+  readonly logoSize = 32;
   readonly benefits = t.benefits;
   readonly detail = MercadoPagoDetail;
 

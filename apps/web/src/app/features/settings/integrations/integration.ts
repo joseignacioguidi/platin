@@ -25,12 +25,9 @@ export interface IntegrationAction {
 export interface Integration {
   readonly id: string;
   readonly name: string;
-  /** A logo in `/brand` (simple-icons, CC0), in the color that reads on its square. */
+  /** The app's mark in `/brand`, in its own colors, without the wordmark. */
   readonly logo: string;
-  /**
-   * Tailwind classes for the square behind the logo: the app's color at 12 % for a solid mark
-   * (Telegram), or the full color for a thin, white one (Mercado Pago).
-   */
+  /** Tailwind classes for the square behind the logo: the app's color at 12 %. */
   readonly logoClass: string;
   /** Side of the logo in px; 20 unless a wide mark needs more. */
   readonly logoSize?: number;
