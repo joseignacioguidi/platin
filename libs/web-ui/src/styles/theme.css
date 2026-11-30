@@ -41,6 +41,10 @@
   --pl-google-stroke: #747775;
   --pl-google-text: #1f1f1f;
 
+  /* Integrations: the apps' own colors, for the tinted square behind their logos */
+  --pl-telegram: #26a5e4;
+  --pl-mercado-pago: #00b1ea;
+
   /* Landing-only accents */
   --pl-coral: #fe8363;
   --pl-sky: #7de2f2;
@@ -116,6 +120,9 @@
   --color-google-surface: var(--pl-google-surface);
   --color-google-stroke: var(--pl-google-stroke);
   --color-google-text: var(--pl-google-text);
+
+  --color-telegram: var(--pl-telegram);
+  --color-mercado-pago: var(--pl-mercado-pago);
 
   --color-coral: var(--pl-coral);
   --color-sky: var(--pl-sky);

@@ -104,13 +104,25 @@ export const SETTINGS_TEXTS = {
   currencies: { ARS: 'Pesos (ARS)', USD: 'Dólares (USD)' },
   rates: { OFICIAL: 'Oficial', MEP: 'MEP', BLUE: 'Blue' },
   // BOT-01, BOT-06
+  integrations: {
+    title: 'Integraciones',
+    subtitle: 'Conectá tus apps para que platin cargue movimientos por vos.',
+    linked: 'Vinculado',
+    /** "Vinculado como Ana · desde 05/11/2026"; just "Vinculado" when a piece is missing. */
+    linkedAs: (who: string | null | undefined, date: string | null | undefined) =>
+      who && date ? `Vinculado como ${who} · desde ${date}` : 'Vinculado',
+    linkedTo: (account: string | null | undefined, date: string | null | undefined) =>
+      account && date ? `Vinculado a tu cuenta ${account} · desde ${date}` : 'Vinculado',
+    link: 'Vincular',
+    unlink: 'Desvincular',
+  },
   telegram: {
     title: 'Telegram',
-    intro:
-      'Cargá gastos mandándole un mensaje al bot de platin, como “super 45k visa 3c”. Antes de guardar te muestra lo que entendió.',
+    benefits: [
+      'Cargá gastos con un mensaje al bot, como “super 45k visa 3c”.',
+      'Antes de guardar, te muestra lo que entendió para que lo confirmes.',
+    ],
     notLinked: 'Sin vincular',
-    linkedAs: (name: string, date: string) =>
-      name ? `Vinculado con ${name} desde el ${date}` : `Vinculado desde el ${date}`,
     link: 'Vincular',
     relink: 'Cambiar de Telegram',
     relinkHint: 'Reemplaza al que tenés vinculado ahora.',

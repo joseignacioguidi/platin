@@ -24,6 +24,12 @@ export const FEEDS_TEXTS = {
   disconnectYes: 'Sí, desconectar',
   cancel: 'Cancelar',
   open: 'Ver Mercado Pago',
+  /** Profile › Integraciones (AUTH-10). */
+  benefits: [
+    'Cada pago, cobro o transferencia entra solo a platin.',
+    'Se registra al momento, sin cargar nada a mano.',
+  ],
+  chooseAccount: 'Elegir cuenta',
   summary: (held: number) =>
     held > 0
       ? `${held} ${plural(held, 'movimiento para revisar', 'movimientos para revisar')}`

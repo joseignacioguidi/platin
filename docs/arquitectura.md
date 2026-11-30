@@ -1218,7 +1218,7 @@ Cada feature tiene sus rutas (carga diferida), sus componentes de página y un s
 | `pl-section-tabs` | Pestañas que son enlaces (`routerLink` + `routerLinkActive`, `aria-current="page"`), con el aspecto de `pl-segmented`, contador opcional y marca de plan (`plPlanGate`). Va en `apps/web/src/app/layout/`, porque usa el router y los planes |
 | `CommitmentsSection`, `SavingsSection` | Título, bajada y `pl-section-tabs` arriba de un `router-outlet`. Las páginas hijas pierden su `h1` y conservan sus acciones (por ejemplo "+ Nuevo fijo") |
 | Próximos meses en escritorio | Desde `lg`, lista de meses (un botón por mes, `aria-pressed`) y el detalle del elegido al lado; por debajo de `lg`, el acordeón de hoy |
-| Perfil y ajustes | `ProfileHeader` (nombre con edición en el lugar), Monedas y cotización con guardado al cambiar, `PlanSummary` compacto, Personalización, `SignInMethods` con "Definir" que abre el campo, `TelegramSettings` con las acciones en la fila del estado; en escritorio, dos columnas desde `lg` |
+| Perfil y ajustes | `ProfileHeader` (nombre con edición en el lugar), Monedas y cotización con guardado al cambiar, `PlanSummary` compacto, Personalización, `SignInMethods` con "Definir" que abre el campo, `IntegrationsCard` (Telegram y Mercado Pago, una fila por app armada desde una lista de integraciones); en escritorio, dos columnas desde `lg` |
 | Ancho en escritorio | El `main` del shell se abre a `max-w-6xl` para el inicio, Compromisos, Ahorros e inversiones y el perfil; el resto sigue en `max-w-3xl` |
 | Texto rojo chico | `expense-ink` (zona peligrosa, "Desvincular"); `expense` queda para bordes y fondos |
 
