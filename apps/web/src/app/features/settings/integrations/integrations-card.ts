@@ -37,7 +37,12 @@ import { TelegramIntegration } from './telegram-integration';
                   "
                   aria-hidden="true"
                 >
-                  <img [src]="item.logo" alt="" width="20" height="20" class="size-5" />
+                  <img
+                    [src]="item.logo"
+                    alt=""
+                    [width]="item.logoSize ?? 20"
+                    [height]="item.logoSize ?? 20"
+                  />
                 </span>
                 <div class="flex min-w-0 flex-col gap-3">
                   <div class="flex flex-wrap items-center gap-x-3 gap-y-2">

@@ -33,7 +33,9 @@ export class MercadoPagoIntegration implements Integration {
   readonly id = 'mercado-pago';
   readonly name = t.title;
   readonly logo = '/brand/mercado-pago.svg';
-  readonly logoClass = 'bg-mercado-pago/12';
+  /** Its thin outline gets lost on a pale square: white on the full color, a bit larger. */
+  readonly logoClass = 'bg-mercado-pago';
+  readonly logoSize = 26;
   readonly benefits = t.benefits;
   readonly detail = MercadoPagoDetail;
 
