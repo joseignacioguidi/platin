@@ -216,6 +216,18 @@ Catorce módulos; cada caso de uso tiene un código para referenciarlo en el pla
   - Los mensajes de la conversación aparecen de a uno al llegar a la sección, una sola vez. Con "reducir movimiento" se ven todos desde el principio.
   - El cierre dice "Cargá tus cuentas con el saldo de hoy y tu primer gasto desde el chat. Es gratis."
   - Sin logos de Telegram ni de WhatsApp: un ícono genérico de chat en tinta.
+- **LAN-04** Landing v3 (iteración 18), igual a `docs/mockups/landing-v3/`. Suma lo que se agregó después de la iteración 12 (onboarding, Mercado Pago, inversiones con precio, bonos y cartera, y el agente) y trae los planes a la landing. Orden: hero, preguntas, inversiones, agente, integraciones, planes y cierre.
+  - **Hero armado alrededor del agente**: la cara del guiño más chica arriba, "Tu plata, más clara.", la bajada "Preguntale a platin por tu plata, pedile que cargue un gasto o pasale el resumen de la tarjeta. Cuentas, cuotas, metas e inversiones, en pesos, dólares y la moneda que uses." y una caja de chat con una pregunta y su respuesta de ejemplo ("¿Me alcanza para pagar todo este mes?"), un campo "Preguntale a platin…" con el botón "Crear cuenta" y tres preguntas sugeridas que llevan a la sección del agente. Las pastillas de colores flotan a los costados (en celular, debajo del chat); suman "Cartera" y "Mercado Pago · Café". El campo no conversa: escribir o tocar el botón lleva al registro.
+  - **Preguntas**: las cuatro de LAN-03 sin cambios, salvo el por día: "≈ $ 17.179 por día hasta fin de mes", sin fecha, para que el ejemplo no venza.
+  - **Inversiones** (sección nueva): "Tus inversiones, con el precio de hoy.", la bajada con los tipos (FCI, CEDEARs, acciones, bonos y ONs, cripto, plazo fijo) como pastillas, y una cartera de ejemplo con su dona y cuatro filas (FCI, CEDEAR, bono y plazo fijo), cada una con su cantidad, su valor y "Precio al…" o "Calculado hoy". Marca "Incluido en Pro". Se respeta la regla "Asesoramiento" de `docs/agente.md`: se describe lo que la persona tiene, nunca se sugiere qué comprar.
+  - **Agente** (sección nueva): "Preguntale a platin.", marca "Nuevo · Incluido en Pro", y dos pestañas con conversaciones de ejemplo: **Cargar** ("pagué 3500 de café y 12000 de nafta con la visa" y la propuesta de dos ítems con [Confirmar] [Editar] [Cancelar]) e **Importar resumen** (un PDF del resumen de la Visa y la tabla con Ya cargado, Nuevo y Ajuste al cerrar, como el ejemplo de `docs/agente.md`). Al pie, que también importa tenencias de brokers y que no da consejos de inversión. Las consultas no tienen pestaña: ya están en el hero.
+  - **Integraciones**: reemplaza a la sección del chat de LAN-03. "Conectá platin con lo que ya usás." con dos pestañas:
+    - **Telegram · WhatsApp**: el contenido de la sección del chat de LAN-03, sin cambios.
+    - **Mercado Pago**: "Tus movimientos de Mercado Pago, solos.", la bajada, tres pasos (conectás desde el perfil, pagás como siempre, aparece ya categorizado) y una lista de ejemplo: un pago categorizado solo, un ingreso categorizado solo, una transferencia "Para categorizar" y un movimiento a una reserva que "No es un gasto". La marca "Nuevo" pasa a esta pestaña.
+    - Pestañas accesibles (`role="tablist"`); el HTML prerenderizado trae las dos y sin JavaScript se ven las dos, una debajo de la otra. Sin logos de Telegram, WhatsApp ni Mercado Pago.
+  - **Planes** (`#planes`): "Elegí cómo usar platin." y las tarjetas de PLN-03, con lo que incluye cada plan según sus límites y funcionalidades (inversiones, agente, Mercado Pago). La página `/planes` deja de existir como página propia: redirige a `/#planes`. El botón de la sección se va: el de registro queda en el cierre.
+  - **Cierre**: "Cargá tus cuentas con el saldo de hoy o conectá Mercado Pago, y platin te dice tu libre del mes. Es gratis."
+  - La barra de arriba: "Cómo funciona", "Inversiones", "Agente", "Integraciones" y "Planes", como enlaces a cada sección.
 
 * **DAS-04** Accesos rápidos en el inicio a las demás funciones (cuentas, tarjetas, fijos, compromisos, ahorros, inversiones, categorías, presupuestos cuando existan). Cada usuario elige cuáles ver y en qué orden; hay un conjunto por defecto.
 * **DAS-05** "Libre este mes" se calcula desde los saldos (regla "Libre este mes"). Desde la iteración 11, la tarjeta cuenta el mes de punta a punta (regla "Cómo se llega al libre"):
@@ -886,6 +898,10 @@ El agente de IA (módulo 17, `docs/agente.md`).
 - Acciones con propuesta que la persona confirma (AGT-04 a 06).
 - Importar resúmenes de tarjeta (IMP-01 a 05) y tenencias de brokers (IMP-06 a 09).
 
+### Iteración 18 (diciembre 2026)
+
+- La landing v3: el hero con el agente, secciones nuevas para inversiones y el agente, integraciones con Telegram y Mercado Pago en pestañas, y los planes al final de la landing en lugar de su propia página (LAN-04).
+
 ## Identidad visual y UX
 
 La app usa la paleta y la tipografía de Hecho, con los colores reasignados a significados financieros. La interfaz se diseña de cero, mobile-first, alrededor de una pregunta: cuánto puedo gastar este mes.
@@ -938,8 +954,8 @@ Antes de implementar conviene bajar estas pantallas a mockups: Inicio, Carga rá
 
 - La cara del guiño es el personaje de la marca: aparece en el hero y en el cierre.
 - La landing usa toda la paleta, incluidos los acentos coral, celeste y rosa, que en la app están reservados.
-- Un solo movimiento principal al cargar (el guiño, los números que ruedan o los recortes flotando, según la dirección elegida) y nada que se mueva sin motivo. Desde la iteración 12, además, los mensajes del chat aparecen al llegar a esa sección. Con "reducir movimiento" activado, todo queda quieto.
-- Los montos que se muestran son ejemplos coherentes con los de la app (libre del mes $ 412.300, $ 17.179 por día, meta del auto USD 771 por mes).
+- Un solo movimiento principal al cargar (el guiño, los números que ruedan o los recortes flotando, según la dirección elegida) y nada que se mueva sin motivo. Desde la iteración 12, además, los mensajes del chat aparecen al llegar a esa sección, y desde la 18 los de la pestaña elegida aparecen la primera vez que se muestra. Con "reducir movimiento" activado, todo queda quieto.
+- Los montos que se muestran son ejemplos coherentes con los de la app (libre del mes $ 412.300, $ 17.179 por día, meta del auto USD 771 por mes, cartera $ 6.240.000). Ninguna fecha de ejemplo puede vencer: "hasta fin de mes" en lugar de un día.
 
 ## Stack, arquitectura y preguntas abiertas
 
