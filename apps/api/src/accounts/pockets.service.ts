@@ -192,7 +192,13 @@ export class PocketsService {
     linked: LinkedCreation,
   ): Promise<void> {
     await tx.pocketHolding.create({
-      data: { pocketId, instrumentId: linked.instrumentId, initialUnits: linked.units },
+      // The injected clock, not the DB default: since() reads it as a business date (INV-11).
+      data: {
+        pocketId,
+        instrumentId: linked.instrumentId,
+        initialUnits: linked.units,
+        createdAt: this.clock.now(),
+      },
     });
     if (!linked.start.todayYield || !linked.value) return;
     await insertValuation(
