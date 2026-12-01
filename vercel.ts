@@ -51,6 +51,8 @@ export const config: VercelConfig = {
   routes: [
     // Every page except /api/* gets the security headers; `continue` keeps matching below.
     { src: '^/(?!api/).*', headers: securityHeaders, continue: true },
+    // LAN-04: the plans page became the landing's #planes section.
+    { src: '^/planes/?$', status: 308, headers: { location: '/#planes' } },
     routes.rewrite('/api/(.*)', `${apiOrigin}/api/$1`, {
       requestHeaders: { 'x-origin-secret': deploymentEnv('ORIGIN_SECRET') },
       responseHeaders: { 'cache-control': 'no-store' },

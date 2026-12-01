@@ -23,12 +23,12 @@ Las pestañas del agente y de las integraciones funcionan en los mockups: al toc
 
 ## Notas
 
-- **Ejemplos:** los montos y los mensajes son ejemplos coherentes con los de la landing (libre $ 412.300, cartera $ 6.240.000). La tabla del resumen sigue el ejemplo de la Visa de `docs/agente.md`.
+- **Ejemplos:** los montos y los mensajes son ejemplos coherentes con los de la landing (libre $ 412.300, cartera $ 6.240.000). La tabla del resumen sigue el ejemplo de la Visa de `docs/agente.md`. Las fechas del mockup ("Precio al 27/11", "vence el 15/12", "cierra el 26/11", las de cada línea) se vencen: en la landing son relativas (ADR 0051).
 - **Tipografía:** los mockups usan Hanken Grotesk porque Uncut Sans no estaba disponible en el editor. La landing usa Uncut Sans y JetBrains Mono, como siempre.
 - **Campo del hero:** en el mockup es un `<input>`. En la landing va un enlace al registro con el aspecto de un campo, para que nadie escriba algo que no va a ningún lado (ver la arquitectura de la iteración 18).
 - **Planes:** los límites y los precios de las tarjetas son de muestra. En la landing salen de `GET /plans`. Están por confirmar el límite de Mercado Pago en Pro y la cantidad de importaciones del agente.
 - **Logos:** no se usan los de Telegram, WhatsApp ni Mercado Pago.
-- **Bloque del agente:** en el mockup es oscuro, igual que el cierre. Está por decidir si queda así o pasa a claro (ver "Antes de la 51" en `docs/plan.md`).
+- **Bloque del agente:** oscuro, igual que el cierre (ADR 0051).
 - **Movimiento:** la aparición de los mensajes no se ve en el mockup, que es estático. Está descrita en LAN-04 y en "Identidad visual y UX › Landing".
 
 ## Ver

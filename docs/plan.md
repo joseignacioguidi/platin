@@ -1753,7 +1753,7 @@ Una fase para que la landing muestre lo que la app hace hoy: el agente en el her
 **Antes de la 51 (vos):**
 
 1. Confirmar en Administración › Planes los límites que se van a mostrar: movimientos de Mercado Pago por día en Pro e importaciones del agente por mes en cada plan.
-2. Decidir si el bloque del agente va oscuro (como en el mockup) o claro, ya que el cierre también es oscuro.
+2. Decidir si el bloque del agente va oscuro (como en el mockup) o claro, ya que el cierre también es oscuro. **Decidido: oscuro** (ADR 0051).
 
 | Fase | Qué se construye | Casos de uso | Terminado cuando |
 | --- | --- | --- | --- |

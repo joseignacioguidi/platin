@@ -1,4 +1,5 @@
-import { Route } from '@angular/router';
+import { inject } from '@angular/core';
+import { Route, Router } from '@angular/router';
 import { adminGuard, authGuard, guestGuard } from './core/auth/auth.guards';
 import { onboardingGuard, onboardingReady } from './features/onboarding/onboarding.guard';
 
@@ -9,9 +10,9 @@ export const appRoutes: Route[] = [
     loadComponent: () => import('./landing/landing-page').then((m) => m.LandingPage),
   },
   {
+    // LAN-04: the plans are a section of the landing now; old links keep working.
     path: 'planes',
-    title: 'Planes · platin',
-    loadComponent: () => import('./features/plans/plans-page').then((m) => m.PlansPage),
+    redirectTo: () => inject(Router).createUrlTree(['/'], { fragment: 'planes' }),
   },
   {
     path: 'ingresar',
