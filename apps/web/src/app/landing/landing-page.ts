@@ -1,10 +1,13 @@
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PlWink } from '@platin/web-ui';
 import { sessionHint } from '../core/auth/session-hint';
-import { LandingChat } from './landing-chat';
+import { LandingAgent } from './landing-agent';
+import { LandingHeroChat } from './landing-hero-chat';
+import { LandingIntegrations } from './landing-integrations';
+import { LandingInvestments } from './landing-investments';
+import { LandingPlans } from './landing-plans';
 import { LANDING_TEXTS } from './landing.texts';
-import { WinkBubble } from './wink-bubble';
 
 /** Heights (%) and fills of the installments chart: the bars drop as plans end. */
 const INSTALLMENT_BARS = [
@@ -21,30 +24,32 @@ const QUESTION_CARD =
   'flex flex-wrap items-center gap-10 rounded-[36px] p-[clamp(28px,4vw,56px)] max-sm:gap-8';
 const ROW =
   'flex items-center justify-between gap-4 rounded-[18px] border-2 border-ink px-5 py-4 text-[17px]';
+/** A hero sticker: under the chat on small screens, floating at the sides from `xl` on. */
+const STICKER =
+  'sticker flex flex-col gap-1 rounded-[14px] border-2 border-ink px-4 py-3 text-left xl:absolute';
 
 /**
- * LAN-01 and LAN-03: public landing, prerendered and always light. Coral, sky and rose are used only here.
- * One main movement: the wink in the hero (with its bubble typing what platin tells you) and the
- * floating stickers;
- * everything stays still under `prefers-reduced-motion`.
+ * LAN-01, LAN-03 and LAN-04: public landing, prerendered and always light. Coral, sky and rose are
+ * used only here. Sections: hero (built around the agent), questions, investments, agent,
+ * integrations, plans and closing. One main movement: the wink and the floating stickers in the
+ * hero; everything stays still under `prefers-reduced-motion`.
  */
 @Component({
   selector: 'pl-landing-page',
-  imports: [RouterLink, PlWink, WinkBubble, LandingChat],
+  imports: [
+    RouterLink,
+    PlWink,
+    LandingHeroChat,
+    LandingInvestments,
+    LandingAgent,
+    LandingIntegrations,
+    LandingPlans,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'pl-light block min-h-dvh overflow-x-clip bg-surface text-ink' },
   styles: `
-    .bubble {
-      animation: pl-pop 0.5s 0.5s both cubic-bezier(0.2, 1.4, 0.4, 1);
-    }
     .sticker {
       animation: pl-float 6s ease-in-out infinite;
-    }
-    @keyframes pl-pop {
-      from {
-        opacity: 0;
-        transform: translateY(12px) scale(0.92);
-      }
     }
     @keyframes pl-float {
       50% {
@@ -52,7 +57,6 @@ const ROW =
       }
     }
     @media (prefers-reduced-motion: reduce) {
-      .bubble,
       .sticker {
         animation: none;
       }
@@ -72,16 +76,13 @@ const ROW =
           {{ t.brand }}
         </a>
         <div class="flex items-center gap-1 sm:gap-2">
-          <a
-            href="#preguntas"
-            class="hidden min-h-11 items-center px-4 font-semibold hover:text-brand-strong sm:flex"
-            >{{ t.howItWorks }}</a
-          >
-          <a
-            routerLink="/planes"
-            class="hidden min-h-11 items-center px-4 font-semibold hover:text-brand-strong sm:flex"
-            >{{ t.plans }}</a
-          >
+          @for (link of t.sections; track link.href) {
+            <a
+              [href]="link.href"
+              class="hidden min-h-11 items-center px-3 text-[15px] font-semibold hover:text-brand-strong lg:flex"
+              >{{ link.label }}</a
+            >
+          }
           @if (hasSession()) {
             <a
               routerLink="/app"
@@ -106,66 +107,69 @@ const ROW =
 
     <main>
       <section
-        class="mx-auto flex max-w-[1240px] flex-col items-center gap-7 px-4 pb-18 pt-6 text-center sm:px-6 sm:pt-10"
+        class="relative mx-auto flex max-w-[1240px] flex-col items-center px-4 pb-6 pt-6 text-center sm:px-6 sm:pt-9"
       >
-        <div class="relative flex flex-col items-center gap-4 sm:block sm:pr-2">
-          <pl-wink class="w-[150px] sm:w-[190px]" [winkTrigger]="winks()" [label]="t.faceLabel" />
-          <p
-            class="bubble m-0 min-h-[84px] w-[250px] rounded-[26px_26px_26px_6px] border-2 border-ink bg-surface px-5 py-4 text-left leading-snug sm:absolute sm:left-full sm:top-1.5"
+        <div class="relative z-10 flex w-full max-w-[700px] flex-col items-center">
+          <pl-wink class="w-14 sm:w-20" [animated]="true" [label]="t.faceLabel" />
+          <h1
+            class="m-0 mt-4 text-[clamp(60px,9vw,112px)] font-bold leading-[0.9] tracking-[-0.06em]"
           >
-            <pl-wink-bubble [messages]="t.bubbles" (said)="winks.update((n) => n + 1)" />
+            {{ t.taglineTop }}<br />{{ t.taglineBottom }}
+          </h1>
+          <p class="m-0 mt-5 max-w-[540px] text-[17px] leading-normal sm:mt-6 sm:text-lg">
+            {{ t.pitch }}
           </p>
+          <pl-landing-hero-chat class="mt-7 sm:mt-9" />
         </div>
 
-        <h1 class="m-0 text-[clamp(56px,10vw,152px)] font-bold leading-[0.88] tracking-[-0.06em]">
-          {{ t.taglineTop }}<br />{{ t.taglineBottom }}
-        </h1>
-        <p class="m-0 max-w-[560px] text-lg leading-normal sm:text-xl">{{ t.pitch }}</p>
-        <a
-          routerLink="/registro"
-          class="flex min-h-14 items-center rounded-full bg-ink px-8 text-lg font-bold text-on-ink hover:opacity-90"
-          >{{ t.registerFree }}</a
-        >
-
+        <!-- Drawings: under the chat on small screens, floating at the sides from xl on. -->
         <div
-          class="mt-8 flex max-w-[1100px] flex-wrap items-center justify-center gap-6"
+          class="mt-10 flex max-w-[640px] flex-wrap items-center justify-center gap-2.5 xl:pointer-events-none xl:absolute xl:inset-x-6 xl:inset-y-0 xl:mt-0 xl:block xl:max-w-none"
           aria-hidden="true"
         >
-          <div
-            class="sticker flex -rotate-6 flex-col gap-1 rounded-[22px] border-2 border-ink bg-coral px-5.5 py-4.5 text-left"
-          >
-            <span class="text-sm font-semibold">{{ t.stickers.expenseLabel }}</span>
-            <span class="font-amount text-[26px] font-semibold">{{
-              t.stickers.expenseAmount
-            }}</span>
+          <div [class]="sticker + ' -rotate-6 bg-coral xl:left-0 xl:top-[120px]'">
+            <span class="text-[13px] font-semibold">{{ t.stickers.expenseLabel }}</span>
+            <span class="font-amount text-xl font-medium">{{ t.stickers.expenseAmount }}</span>
           </div>
           <div
-            class="sticker flex min-w-[220px] rotate-4 flex-col gap-2 rounded-[22px] border-2 border-ink bg-card px-5.5 py-4.5 text-left [animation-delay:-1.5s]"
+            [class]="
+              sticker +
+              ' w-[160px] rotate-4 gap-2.5 bg-card [animation-delay:-1.5s] xl:-left-5 xl:top-[470px]'
+            "
           >
-            <span class="flex justify-between text-sm font-semibold">
+            <span class="flex justify-between text-[13px] font-semibold">
               <span>{{ t.stickers.installmentsLabel }}</span>
               <span class="font-amount">{{ t.stickers.installmentsCount }}</span>
             </span>
-            <span class="block h-2.5 rounded-full bg-surface">
-              <span class="block h-2.5 w-1/3 rounded-full bg-ink"></span>
+            <span class="block h-1.5 rounded-full bg-surface">
+              <span class="block h-1.5 w-1/3 rounded-full bg-ink"></span>
             </span>
           </div>
           <div
-            class="sticker flex rotate-7 flex-col gap-1 rounded-[22px] border-2 border-ink bg-sky px-5.5 py-4.5 text-left [animation-delay:-4.2s]"
+            [class]="sticker + ' rotate-5 bg-sky [animation-delay:-4.2s] xl:right-0 xl:top-[110px]'"
           >
-            <span class="text-sm font-semibold">{{ t.stickers.goalLabel }}</span>
-            <span class="font-amount text-[26px] font-semibold">{{ t.stickers.goalAmount }}</span>
+            <span class="text-[13px] font-semibold"
+              >{{ t.stickers.portfolioLabel
+              }}<span class="xl:hidden">{{ t.stickers.portfolioDetail }}</span></span
+            >
+            <span class="font-amount text-xl font-medium">{{ t.stickers.portfolioAmount }}</span>
           </div>
           <div
-            class="sticker -rotate-5 rounded-full border-2 border-ink bg-pending px-5 py-4 font-bold [animation-delay:-2.4s]"
+            [class]="
+              sticker +
+              ' -rotate-4 rounded-full bg-pending text-sm font-bold [animation-delay:-2.4s] xl:-right-7 xl:top-[470px]'
+            "
           >
-            {{ t.stickers.pending }}
+            <span
+              >{{ t.stickers.mercadoPago }}
+              <span class="font-amount">{{ t.stickers.mercadoPagoAmount }}</span></span
+            >
           </div>
           <div
-            class="sticker flex rotate-3 flex-col gap-0.5 rounded-[22px] border-2 border-ink bg-rose px-5 py-4 text-left [animation-delay:-5s]"
+            [class]="sticker + ' rotate-3 bg-rose [animation-delay:-5s] xl:right-22 xl:top-[700px]'"
           >
-            <span class="text-sm font-semibold">{{ t.stickers.reserveLabel }}</span>
-            <span class="font-amount text-2xl font-semibold">{{ t.stickers.reserveAmount }}</span>
+            <span class="text-[13px] font-semibold">{{ t.stickers.reserveLabel }}</span>
+            <span class="font-amount text-xl font-medium">{{ t.stickers.reserveAmount }}</span>
           </div>
         </div>
       </section>
@@ -174,7 +178,7 @@ const ROW =
       @defer (hydrate on viewport) {
         <section
           id="preguntas"
-          class="mx-auto flex max-w-[1240px] scroll-mt-4 flex-col gap-8 px-4 pb-10 pt-16 sm:px-6 sm:pt-24"
+          class="mx-auto flex max-w-[1240px] scroll-mt-4 flex-col gap-8 px-4 pt-20 sm:px-6 sm:pt-30"
           aria-labelledby="preguntas-titulo"
         >
           <h2
@@ -295,9 +299,12 @@ const ROW =
           </article>
         </section>
 
-        <pl-landing-chat />
+        <pl-landing-investments />
+        <pl-landing-agent />
+        <pl-landing-integrations />
+        <pl-landing-plans />
 
-        <section class="px-4 pb-24 pt-16 sm:px-6 sm:pb-30 sm:pt-20" aria-labelledby="cierre">
+        <section class="px-4 pb-20 pt-20 sm:px-6 sm:pb-24 sm:pt-30" aria-labelledby="cierre">
           <div
             class="mx-auto flex max-w-[1192px] flex-wrap items-center justify-between gap-10 rounded-[40px] bg-ink p-[clamp(32px,6vw,88px)] text-on-ink"
           >
@@ -328,7 +335,7 @@ const ROW =
         >. {{ t.footerTagline }}</span
       >
       <a
-        routerLink="/planes"
+        href="#planes"
         class="-my-3 inline-flex min-h-11 items-center font-semibold text-ink hover:text-brand-strong"
         >{{ t.plans }}</a
       >
@@ -340,8 +347,7 @@ export class LandingPage {
   protected readonly t = LANDING_TEXTS;
   /** Signed in: the nav takes you to the app instead of offering to sign in. */
   protected readonly hasSession = sessionHint();
-  /** One wink per message of the bubble. */
-  protected readonly winks = signal(0);
+  protected readonly sticker = STICKER;
   protected readonly bars = INSTALLMENT_BARS;
   protected readonly heading = HEADING;
   protected readonly questionCard = QUESTION_CARD;

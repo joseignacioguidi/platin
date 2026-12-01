@@ -1746,6 +1746,51 @@ Un asistente conversacional dentro de la app: consultas, acciones con propuesta 
 - la revisión muestra nueva inversión, corregir cantidad, sin cambios y no reconocido; las nuevas arrancan en su valor actual;
 - un archivo de operaciones responde con el mensaje de IMP-09; un XLS viejo pide XLSX o CSV.
 
+## Iteración 18: la landing v3
+
+Una fase para que la landing muestre lo que la app hace hoy: el agente en el hero, inversiones, Mercado Pago y los planes al final. La referencia es `docs/mockups/landing-v3/` (leé su README) y el caso de uso es LAN-04.
+
+**Antes de la 51 (vos):**
+
+1. Confirmar en Administración › Planes los límites que se van a mostrar: movimientos de Mercado Pago por día en Pro e importaciones del agente por mes en cada plan.
+2. Decidir si el bloque del agente va oscuro (como en el mockup) o claro, ya que el cierre también es oscuro. **Decidido: oscuro** (ADR 0051).
+
+| Fase | Qué se construye | Casos de uso | Terminado cuando |
+| --- | --- | --- | --- |
+| 51 | Landing v3 | LAN-04 | La landing se ve como `docs/mockups/landing-v3/` en escritorio y en celular, las pestañas de integraciones y del agente funcionan con teclado, los planes aparecen al final y `/planes` lleva a `/#planes` |
+
+## Fase 51 — Landing v3
+
+**Terminado cuando:**
+- la landing en 1440 px y en 390 px se parece a `docs/mockups/landing-v3/Escritorio.dc.html` y `Celular.dc.html`;
+- el hero tiene la caja del chat y las tres preguntas llevan a `#agente`; escribir o tocar "Crear cuenta" lleva al registro;
+- la sección de inversiones muestra la cartera de ejemplo con "Incluido en Pro" y ningún texto sugiere qué comprar;
+- el agente tiene las pestañas Cargar e Importar resumen, y las integraciones, Telegram · WhatsApp y Mercado Pago; se cambian con flechas y Tab, y sin JavaScript se ven todas;
+- los planes salen de `GET /plans` después de hidratar, el prerender no los trae y no rompe si la API no responde;
+- `/planes` redirige a `/#planes` y los enlaces de la app que llevaban ahí siguen funcionando;
+- ninguna fecha de ejemplo vence ("hasta fin de mes");
+- con "reducir movimiento" todo queda quieto;
+- en celular no hay scroll horizontal y todo lo tocable mide 44 px o más;
+- Lighthouse en celular sigue en 95 o más en rendimiento y en 100 en accesibilidad.
+
+```
+Leé CLAUDE.md; LAN-03 y LAN-04 y la sección "Identidad visual y UX › Landing" de docs/especificacion.md; "Componentes y patrones de la iteración 18" en docs/arquitectura.md; la regla "Asesoramiento" de docs/agente.md; y docs/mockups/landing-v3/ (leé su README).
+
+Vamos a hacer la Fase 51 de docs/plan.md.
+
+1. Textos: todo lo nuevo en landing.texts.ts.
+2. Hero: LandingHeroChat en lugar del globo rotativo; la cara más chica y las pastillas a los costados (en celular, debajo).
+3. Secciones nuevas: LandingInvestments y LandingAgent, con los tokens de Tailwind.
+4. LandingIntegrations con dos pestañas; la de Telegram reutiliza LandingChat. Pestañas accesibles y las dos en el HTML prerenderizado.
+5. LandingPlans: mové lo de plans-page a la landing, con el pedido después de hidratar; /planes redirige a /#planes. Registrá en un ADR que la landing ahora hace ese pedido (la fase 38 pedía ninguno).
+6. Barra de arriba con los enlaces a cada sección y cierre con el texto nuevo.
+7. Revisá el prerender (nx build web y mirá el HTML de /) y Lighthouse en celular.
+
+Forma de trabajo:
+- Plan primero, esperame.
+- Rama feat/fase-51-landing-v3. Todo en verde antes del PR, con capturas de la landing completa en 1440 y 390 px y de cada pestaña.
+```
+
 ## Después del MVP
 
 La segunda tanda de la especificación, en fases chicas que se pueden hacer en cualquier orden. Los prompts siguen el mismo molde que las fases anteriores: leer `CLAUDE.md` y la sección de la especificación, plan primero, rama propia, PR con todo en verde.

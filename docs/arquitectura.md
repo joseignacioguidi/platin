@@ -1283,6 +1283,20 @@ Sin mockups propios: siguen las pantallas de Inversiones y del detalle de la cue
 | Alta vinculada | En el formulario de reserva, con un instrumento elegido, "Cantidad" y "Cuánto pagaste (opcional)" en lugar de "Saldo de hoy"; abajo, el valor de hoy calculado en vivo |
 | `PayoutSheet` | "Cobro de renta o amortización" en el detalle de un bono u ON: monto, cuenta destino y fecha |
 
+### Componentes y patrones de la iteración 18
+
+Sin cambios de backend ni de esquema. La landing sigue prerenderizada; el único pedido a la API es el de los planes, después de hidratar.
+
+| Pieza | Uso |
+| --- | --- |
+| `landing.texts.ts` | Todos los textos de LAN-04: hero, inversiones, agente, las dos pestañas de integraciones, planes y cierre |
+| `LandingHeroChat` | La caja del hero: la conversación de ejemplo, el campo (un enlace al registro con el aspecto de un campo, no un `<input>` que no hace nada) y las tres preguntas sugeridas como enlaces a `#agente` |
+| `LandingInvestments` | La cartera de ejemplo: dona en SVG con `role="img"` y su `aria-label` con los porcentajes; filas con borde en tinta y los colores de `brand`, `card`, `pending` y `savings` para cada tipo |
+| `LandingAgent` | Pestañas Cargar e Importar resumen; cada conversación es una lista como la de `LandingChat`, con su resumen en texto para lectores de pantalla. La tarjeta de propuesta y la tabla del resumen son de muestra (`aria-hidden`) |
+| `LandingIntegrations` | `role="tablist"` con dos pestañas; la de Telegram reutiliza `LandingChat`. Los mensajes de cada pestaña aparecen la primera vez que se muestra, con el mismo `IntersectionObserver` de la iteración 12 |
+| `LandingPlans` | Lo que hoy muestra `/planes`, como sección de la landing: lee `GET /plans` después de hidratar, con un esqueleto mientras llega y el prerender sin planes. Si la API no responde, un enlace "Ver los planes en la app" |
+| `/planes` | Redirige a `/#planes`, para los enlaces que ya existen (Mercado Pago en el perfil, la hoja de límite, enlaces compartidos) |
+
 ## Auth y seguridad
 
 Auth propio con dos tokens: un JWT de acceso corto que vive en memoria y un refresh token largo en una cookie httpOnly, rotado en cada uso. Como Vercel reenvía `/api/*` a Render, la cookie es del mismo dominio que la app y no depende de cookies de terceros.

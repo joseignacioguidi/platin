@@ -142,7 +142,9 @@ import { FEEDS_TEXTS } from './feeds.texts';
             @if (mp.usage.overLimit > 0) {
               <p class="text-sm text-pending-ink">
                 {{ t.usage.over(mp.usage.overLimit) }}
-                <a class="font-semibold underline" routerLink="/planes">{{ t.usage.seePlans }}</a>
+                <a class="font-semibold underline" routerLink="/" fragment="planes">{{
+                  t.usage.seePlans
+                }}</a>
               </p>
             }
           </div>

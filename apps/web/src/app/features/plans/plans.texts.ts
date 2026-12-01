@@ -1,3 +1,4 @@
+import type { PublicPlan } from '@platin/contracts';
 import type { LimitedResource } from '@platin/domain';
 
 const RESOURCE_NAMES: Record<
@@ -73,20 +74,34 @@ export const PLANS_TEXTS = {
   youUse: 'Usás',
   usedOf: (used: number, limit: number) => `${used} de ${limit}`,
   and: 'y',
+  /** LAN-04: the plans section of the landing (it replaced the /planes page). */
   page: {
-    title: 'Planes',
     heading: 'Elegí cómo usar platin.',
     intro:
       'Por ahora no se cobra: empezás en Gratis y, si necesitás más, pedís otro plan desde la app.',
     perMonth: '/mes',
     free: 'Sin costo',
     defaultBadge: 'Con el que empezás',
-    start: 'Crear cuenta gratis',
-    loadError: 'No pudimos cargar los planes. Probá de nuevo en un rato.',
+    loadError: 'No pudimos cargar los planes.',
+    seeInApp: 'Ver los planes en la app',
     loading: 'Cargando planes…',
-    login: 'Ingresar',
-    register: 'Crear cuenta',
-    openApp: 'Ir a la app',
+    allUnlimited: 'Cuentas, reservas, tarjetas, metas y fijos ilimitados',
+    investments: 'Inversiones con precio automático',
+    imports: (perMonth: number | null) =>
+      perMonth === null
+        ? 'Importar resúmenes y tenencias'
+        : `Importar resúmenes y tenencias (${perMonth} por mes)`,
+    mercadoPago: (perDay: number | null) =>
+      perDay === null
+        ? 'Mercado Pago sin límite'
+        : `Mercado Pago: ${perDay} ${perDay === 1 ? 'movimiento' : 'movimientos'} por día`,
+    noMercadoPago: 'Sin Mercado Pago',
+    without: (investments: boolean, agent: boolean) =>
+      !investments && !agent
+        ? 'Sin inversiones ni agente'
+        : !investments
+          ? 'Sin inversiones'
+          : 'Sin agente',
   },
   resources: [
     'accounts',
@@ -96,3 +111,36 @@ export const PLANS_TEXTS = {
     'fixed',
   ] as const satisfies readonly LimitedResource[],
 } as const;
+
+/** A line of what a plan includes; `missing` is something it doesn't. */
+export interface PlanHighlight {
+  text: string;
+  missing?: boolean;
+}
+
+/** LAN-04: what a plan includes, from its limits and features, for the landing's plan cards. */
+export function planHighlights(plan: PublicPlan): PlanHighlight[] {
+  const { limits } = plan;
+  const page = PLANS_TEXTS.page;
+  const resources = PLANS_TEXTS.resources.every((resource) => limits[LIMIT_KEYS[resource]] === null)
+    ? [page.allUnlimited]
+    : PLANS_TEXTS.resources.map((resource) => limitLabel(resource, limits[LIMIT_KEYS[resource]]));
+  const lines: PlanHighlight[] = resources.map((text) => ({ text }));
+  if (limits.investments) lines.push({ text: page.investments });
+  if (limits.agent) {
+    lines.push({ text: PLANS_TEXTS.agentIncluded(limits.maxAgentMessagesPerDay) });
+    if (limits.maxAgentImportsPerMonth !== 0) {
+      lines.push({ text: page.imports(limits.maxAgentImportsPerMonth) });
+    }
+  }
+  lines.push({ text: PLANS_TEXTS.messageLoading });
+  lines.push(
+    limits.maxFeedMovementsPerDay === 0
+      ? { text: page.noMercadoPago, missing: true }
+      : { text: page.mercadoPago(limits.maxFeedMovementsPerDay) },
+  );
+  if (!limits.investments || !limits.agent) {
+    lines.push({ text: page.without(limits.investments, limits.agent), missing: true });
+  }
+  return lines;
+}

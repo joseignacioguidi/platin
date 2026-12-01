@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { LandingChat, MESSAGE_STAGGER_MS } from './landing-chat';
+import { LandingChat } from './landing-chat';
+import { MESSAGE_STAGGER_MS } from './landing-reveal';
 
 type ObserverCallback = (entries: Partial<IntersectionObserverEntry>[]) => void;
 
@@ -27,6 +28,7 @@ describe('LandingChat (LAN-03)', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
       top: options.top ?? 2000,
     } as DOMRect);
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
   }
 
   async function render() {
@@ -50,7 +52,7 @@ describe('LandingChat (LAN-03)', () => {
       expect.stringContaining('Gasto · $ 45.000 · Supermercado'),
       'Guardado. Te quedan $ 412.300 este mes.',
       '/libre',
-      '≈ $ 17.179 por día hasta el 30/11.',
+      '≈ $ 17.179 por día hasta fin de mes.',
     ]);
     expect(
       host.querySelector('[data-chat-message]')?.closest('[aria-hidden="true"]'),

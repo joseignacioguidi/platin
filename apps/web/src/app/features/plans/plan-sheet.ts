@@ -85,7 +85,8 @@ export interface PlanSheetData {
         </button>
       }
       <a
-        routerLink="/planes"
+        routerLink="/"
+        fragment="planes"
         class="flex min-h-11 items-center justify-center text-sm font-semibold text-brand-strong"
         (click)="ref.close()"
         >{{ t.seePlans }}</a
