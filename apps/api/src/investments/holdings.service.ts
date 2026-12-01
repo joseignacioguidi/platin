@@ -92,7 +92,13 @@ export class HoldingsService {
       await assertUnitsNotNegative(tx, pocketId, { initialUnits });
       await tx.pocketHolding.upsert({
         where: { pocketId },
-        create: { pocketId, instrumentId: instrument.id, initialUnits },
+        // The injected clock, not the DB default: since() reads it as a business date (INV-11).
+        create: {
+          pocketId,
+          instrumentId: instrument.id,
+          initialUnits,
+          createdAt: this.clock.now(),
+        },
         update: { instrumentId: instrument.id, initialUnits },
       });
       if (valuation) {
