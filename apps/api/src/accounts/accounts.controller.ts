@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   accountSchema,
   accountsResponseSchema,
@@ -99,6 +99,13 @@ export class PocketsController {
     @Body() body: UpdatePocketDto,
   ): Promise<Pocket> {
     return this.pockets.update(user.id, params.id, body);
+  }
+
+  /** Issue #26: deletes an investment with its movements, valuations and transfers. */
+  @Delete(':id')
+  @HttpCode(204)
+  remove(@CurrentUser() user: AuthUser, @Param() params: IdParamDto): Promise<void> {
+    return this.pockets.remove(user.id, params.id);
   }
 
   @Post(':id/adjust')

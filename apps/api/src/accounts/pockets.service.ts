@@ -28,6 +28,7 @@ import { freezeBase } from '../common/base-conversion';
 import { money, toDbDate } from '../common/serialize';
 import { Prisma, type InstrumentType, type Pocket as PocketRow } from '../generated/prisma/client';
 import { assertLinkable } from '../investments/holding-rules';
+import { assertUnitsNotNegative } from '../investments/holding-units';
 import { insertValuation, yieldCategoryId } from '../investments/valuation-writer';
 import { EntitlementsService } from '../plans/entitlements.service';
 import { PricesService } from '../prices/prices.service';
@@ -220,7 +221,11 @@ export class PocketsService {
     );
   }
 
-  /** CTA-07: a pocket is archived only with a zero balance; its history stays. */
+  /**
+   * CTA-07: a pocket is archived only with a zero balance; its history stays. An investment is
+   * archived with whatever it is worth (issue #26): from then on it is left out of the totals
+   * and the net worth, like any archived pocket.
+   */
   async update(userId: string, id: string, changes: UpdatePocketRequest): Promise<Pocket> {
     const current = await this.getOwned(userId, id);
     const { archived, instrument, kind, ...rest } = changes;
@@ -242,7 +247,7 @@ export class PocketsService {
         'A reserve changes only between spending, savings and investment',
       );
     }
-    if (archived) {
+    if (archived && current.kind !== 'INVESTMENT') {
       const balance = await this.balances.balance(userId, current);
       if (!balance.isZero()) {
         throw new AppException(
@@ -356,6 +361,54 @@ export class PocketsService {
     });
     if (!row) throw AppException.notFound('Pocket not found');
     return row;
+  }
+
+  /**
+   * Issue #26: deletes an investment (archived or not) with everything it has: its movements,
+   * valuations, units and terms, and its transfers whole, so the money of a transfer goes back to
+   * the pocket at the other end, as if it had never moved. Only investments: any other pocket is
+   * archived. Refused while a fixed item uses it, or when it would leave another investment with
+   * negative units.
+   */
+  async remove(userId: string, id: string): Promise<void> {
+    const pocket = await this.getOwned(userId, id);
+    if (pocket.kind !== 'INVESTMENT') {
+      throw new AppException(
+        'POCKET_NOT_DELETABLE',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'Only an investment is deleted; any other pocket is archived',
+      );
+    }
+    if (await this.prisma.fixedItem.count({ where: { pocketId: id } })) {
+      throw new AppException(
+        'POCKET_HAS_FIXED',
+        HttpStatus.CONFLICT,
+        'A fixed item uses this pocket: change it or end it first',
+      );
+    }
+    const transfers = await this.prisma.transfer.findMany({
+      where: { OR: [{ fromPocketId: id }, { toPocketId: id }] },
+      select: { id: true, fromPocketId: true, toPocketId: true, units: true },
+    });
+    const others = new Set(
+      transfers
+        .filter((transfer) => transfer.units)
+        .flatMap((transfer) => [transfer.fromPocketId, transfer.toPocketId])
+        .filter((other): other is string => !!other && other !== id),
+    );
+    await this.prisma.$transaction(async (tx) => {
+      // Valuations first: their yields can't go while a valuation points at them.
+      await tx.pocketValuation.deleteMany({ where: { pocketId: id } });
+      await tx.transaction.deleteMany({ where: { pocketId: id } });
+      await tx.transfer.deleteMany({ where: { id: { in: transfers.map((t) => t.id) } } });
+      await tx.creditCard.updateMany({
+        where: { defaultPaymentPocketId: id },
+        data: { defaultPaymentPocketId: null },
+      });
+      // Holding, corrections, term deposit and goal links go with it (cascade).
+      await tx.pocket.delete({ where: { id } });
+      for (const other of others) await assertUnitsNotNegative(tx, other, {});
+    });
   }
 
   /** A pocket of the user, not archived and in an active account (new movements need one). */

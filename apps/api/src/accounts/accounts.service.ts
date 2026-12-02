@@ -125,7 +125,10 @@ export class AccountsService {
     }
   }
 
-  /** CTA-07: archiving an account archives its pockets; all of them must be at zero. */
+  /**
+   * CTA-07: archiving an account archives its pockets; the active ones must be at zero. An
+   * investment archived with a balance (issue #26) is already out of the totals: it does not block.
+   */
   async update(userId: string, id: string, changes: UpdateAccountRequest): Promise<Account> {
     const current = await this.prisma.account.findFirst({
       where: { id, userId },
@@ -134,7 +137,10 @@ export class AccountsService {
     if (!current) throw AppException.notFound('Account not found');
     const { archived, ...rest } = changes;
     if (archived) {
-      const balances = await this.balances.balances(userId, current.pockets);
+      const balances = await this.balances.balances(
+        userId,
+        current.pockets.filter((pocket) => !pocket.archivedAt),
+      );
       if ([...balances.values()].some((balance) => !balance.isZero())) {
         throw new AppException(
           'ACCOUNT_NOT_EMPTY',

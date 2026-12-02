@@ -77,6 +77,18 @@ export const ACCOUNTS_TEXTS = {
     archive: 'Archivar',
     unarchive: 'Desarchivar',
     archiveHint: 'Solo se puede archivar con saldo cero; sus movimientos se conservan.',
+    /** Issue #26: an investment is archived with its balance, or deleted. */
+    investmentArchiveHint:
+      'Al archivarla deja de sumar en tus totales y en tu patrimonio; sus movimientos se conservan.',
+    archiveWithBalance: 'Todavía vale',
+    archiveWithBalanceBody:
+      'Si la archivás, deja de sumar en tus totales y en tu patrimonio. Sus movimientos se conservan y la podés desarchivar cuando quieras.',
+    archiveAnyway: 'Archivar igual',
+    remove: 'Eliminar inversión',
+    removeConfirm:
+      'Se borran la inversión, sus movimientos, sus valores y sus transferencias: la plata que pasó desde o hacia otra cuenta vuelve a donde estaba. No se puede deshacer.',
+    removeYes: 'Sí, eliminar',
+    cancel: 'Cancelar',
     movements: 'Movimientos',
     evolution: 'Evolución del saldo',
     evolutionLabel: (months: string) => `Saldo a fin de cada mes: ${months}`,
