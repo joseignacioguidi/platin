@@ -1,10 +1,23 @@
 import { httpResource } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+} from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
-import { LucideChevronLeft, LucideChevronRight } from '@lucide/angular';
-import type { InvestmentHistory, InvestmentPocket, Investments } from '@platin/contracts';
-import { parseLocalDate, parsePeriod, toDecimal } from '@platin/domain';
+import { LucideChevronLeft, LucideChevronRight, LucideSearch } from '@lucide/angular';
+import type {
+  Instrument,
+  InvestmentHistory,
+  InvestmentPocket,
+  Investments,
+} from '@platin/contracts';
+import { Currency, CURRENCIES, parseLocalDate, parsePeriod, toDecimal } from '@platin/domain';
 import {
   formatDate,
   formatPeriod,
@@ -14,6 +27,7 @@ import {
   PL_CURRENCY_NAMES,
   PlBottomSheet,
   PlButton,
+  PlChip,
   PlDonut,
   PlEmptyState,
   PlErrorState,
@@ -30,19 +44,33 @@ import { PocketFormData, PocketFormSheet } from '../accounts/pocket-form-sheet';
 import { PlanGate } from '../plans/plan-gate';
 import { formatRate, INSTRUMENT_TONES, TONE_BG, unitsTimesPrice } from './investment-format';
 import { INVESTMENTS_TEXTS } from './investments.texts';
-import { byValue, compositionOf, formatWeight } from './portfolio-format';
+import {
+  byValue,
+  compositionOf,
+  filterPositions,
+  formatWeight,
+  isFiltering,
+  NO_POSITION_FILTER,
+  parsePositionFilter,
+  POSITION_SORTS,
+  PositionFilter,
+  PositionSort,
+} from './portfolio-format';
 import { PORTFOLIO_TEXTS } from './portfolio.texts';
 
 /**
  * INV-17: the portfolio of one account (/app/cuentas/:id/cartera) or of all of them
  * (/app/ahorros/inversiones/cartera): value and yield, composition by type, currencies, evolution,
- * accounts (only in the total one) and the positions with their weight.
+ * accounts (only in the total one) and the positions with their weight. Issue #28: the positions
+ * are searched by name or ticker, filtered by type (also from the chart) and currency, and
+ * ordered; the last filter of each portfolio is remembered on this device.
  */
 @Component({
   selector: 'pl-portfolio-page',
   imports: [
     RouterLink,
     PlButton,
+    PlChip,
     PlMoney,
     PlDonut,
     PlLineChart,
@@ -52,6 +80,7 @@ import { PORTFOLIO_TEXTS } from './portfolio.texts';
     PlanGate,
     LucideChevronLeft,
     LucideChevronRight,
+    LucideSearch,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-4' },
@@ -108,6 +137,9 @@ import { PORTFOLIO_TEXTS } from './portfolio.texts';
               [segments]="composition()"
               [currency]="d.base.currency"
               [centerLabel]="t.compositionTotal"
+              [selectable]="composition().length > 1"
+              [selected]="filter().type"
+              (segmentSelect)="toggleType($event)"
             />
           </section>
           <div class="flex flex-col gap-4">
@@ -227,10 +259,98 @@ import { PORTFOLIO_TEXTS } from './portfolio.texts';
           }
         </section>
 
-        <section class="flex flex-col gap-2">
+        <section class="flex flex-col gap-3" [attr.aria-label]="t.positionsTitle">
           <h2 class="text-lg font-bold">{{ t.positionsTitle }}</h2>
-          <ul class="rounded-tile bg-surface px-4">
-            @for (pocket of positions(); track pocket.id) {
+          <label class="relative block">
+            <span class="sr-only">{{ t.search }}</span>
+            <svg
+              lucideSearch
+              [size]="18"
+              class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted"
+              aria-hidden="true"
+            ></svg>
+            <input
+              type="search"
+              maxlength="60"
+              class="min-h-12 w-full rounded-2xl border border-line bg-surface pr-4 pl-11"
+              [placeholder]="t.search"
+              [value]="filter().query"
+              (input)="search($event)"
+            />
+          </label>
+          @if (types().length > 1) {
+            <div
+              class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0"
+              role="group"
+              [attr.aria-label]="t.byType"
+            >
+              <button plChip tone="ink" [selected]="!filter().type" (click)="setType(null)">
+                {{ t.allTypes }}
+              </button>
+              @for (type of types(); track type) {
+                <button
+                  plChip
+                  tone="ink"
+                  [selected]="filter().type === type"
+                  (click)="toggleType(type)"
+                >
+                  {{ instrumentNames[type] }}
+                </button>
+              }
+            </div>
+          }
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            @if (currencies().length > 1) {
+              <div class="flex gap-2" role="group" [attr.aria-label]="t.byCurrencyFilter">
+                @for (currency of currencies(); track currency) {
+                  <button
+                    plChip
+                    tone="ink"
+                    [selected]="filter().currency === currency"
+                    (click)="toggleCurrency(currency)"
+                  >
+                    {{ currency }}
+                  </button>
+                }
+              </div>
+            }
+            <div
+              class="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0"
+              role="group"
+              [attr.aria-label]="t.sortBy"
+            >
+              <span class="shrink-0 text-sm text-muted" aria-hidden="true">{{ t.sortBy }}</span>
+              @for (sort of sorts; track sort) {
+                <button
+                  plChip
+                  tone="ink"
+                  [selected]="filter().sort === sort"
+                  (click)="setSort(sort)"
+                >
+                  {{ t.sorts[sort] }}
+                </button>
+              }
+            </div>
+          </div>
+          <div class="flex min-h-11 items-center justify-between gap-3">
+            <p class="text-sm text-muted" aria-live="polite">
+              {{ t.matching(shown().length, positions().length) }}
+            </p>
+            @if (filtering()) {
+              <button
+                type="button"
+                class="min-h-11 text-sm font-medium text-brand-strong"
+                (click)="clear()"
+              >
+                {{ t.clear }}
+              </button>
+            }
+          </div>
+          @if (shown().length === 0) {
+            <p class="rounded-tile bg-surface px-4 py-3 text-[15px] text-muted">{{ t.noMatch }}</p>
+          }
+          <ul class="rounded-tile bg-surface px-4" [class.hidden]="shown().length === 0">
+            @for (pocket of shown(); track pocket.id) {
               <li class="border-b border-line-soft last:border-b-0">
                 <a
                   [routerLink]="['/app/reservas', pocket.id]"
@@ -351,6 +471,31 @@ export class PortfolioPage {
   protected readonly composition = computed(() =>
     compositionOf(this.positions(), this.data()?.base.currency ?? 'ARS'),
   );
+
+  protected readonly instrumentNames = ACCOUNTS_TEXTS.instruments;
+  protected readonly sorts = POSITION_SORTS;
+  /** Where this portfolio's last filter is remembered (per account, or the total one). */
+  private readonly storageKey = computed(
+    () => `platin.portfolio.filter.${this.accountId() ?? 'all'}`,
+  );
+  /** Issue #28: the remembered filter of this portfolio, then whatever the person picks. */
+  protected readonly filter = linkedSignal<PositionFilter>(() => {
+    try {
+      return { ...parsePositionFilter(localStorage.getItem(this.storageKey())), query: '' };
+    } catch {
+      return NO_POSITION_FILTER;
+    }
+  });
+  /** The types present, in the order of the chart (biggest first). */
+  protected readonly types = computed(() =>
+    this.composition().map((segment) => segment.key as Instrument),
+  );
+  protected readonly currencies = computed(() => {
+    const present = new Set(this.positions().map((pocket) => pocket.currency));
+    return CURRENCIES.filter((currency) => present.has(currency));
+  });
+  protected readonly shown = computed(() => filterPositions(this.positions(), this.filter()));
+  protected readonly filtering = computed(() => isFiltering(this.filter()));
   protected readonly positive = computed(() => !this.data()?.base.yield.startsWith('-'));
   protected readonly absYield = computed(() => this.data()?.base.yield.replace('-', '') ?? '0');
   protected readonly overText = computed(() => {
@@ -378,12 +523,51 @@ export class PortfolioPage {
       this.overview.reload();
       this.historyResource.reload();
     });
+    // The search is not remembered: only the type, the currency and the order.
+    effect(() => {
+      const { query: _query, ...kept } = this.filter();
+      try {
+        localStorage.setItem(this.storageKey(), JSON.stringify(kept));
+      } catch {
+        // Private mode or blocked storage: the filter just isn't remembered.
+      }
+    });
     effect(() => {
       const name = this.accountName();
       this.title.setTitle(
         this.accountId() && name ? this.t.accountPageTitle(name) : this.t.pageTitle,
       );
     });
+  }
+
+  protected search(event: Event): void {
+    const query = (event.target as HTMLInputElement).value;
+    this.filter.update((filter) => ({ ...filter, query }));
+  }
+
+  protected setType(type: Instrument | null): void {
+    this.filter.update((filter) => ({ ...filter, type }));
+  }
+
+  /** From a chip or the chart: tapping the chosen type again shows them all. */
+  protected toggleType(key: string): void {
+    const type = key as Instrument;
+    this.setType(this.filter().type === type ? null : type);
+  }
+
+  protected toggleCurrency(currency: Currency): void {
+    this.filter.update((filter) => ({
+      ...filter,
+      currency: filter.currency === currency ? null : currency,
+    }));
+  }
+
+  protected setSort(sort: PositionSort): void {
+    this.filter.update((filter) => ({ ...filter, sort }));
+  }
+
+  protected clear(): void {
+    this.filter.set(NO_POSITION_FILTER);
   }
 
   /** Only the amounts of a currency other than the base: its own total next to its value. */

@@ -24,6 +24,21 @@ export const PORTFOLIO_TEXTS = {
   evolutionHint: 'La línea punteada es lo que invertiste; la diferencia es el rendimiento.',
   evolutionEmpty: 'Todavía no hay meses cerrados para mostrar.',
   positionsTitle: 'Posiciones',
+  /** Issue #28: search and filters of the positions. */
+  search: 'Buscar por nombre o ticker',
+  byType: 'Filtrar por tipo',
+  allTypes: 'Todas',
+  byCurrencyFilter: 'Filtrar por moneda',
+  sortBy: 'Ordenar por',
+  sorts: { value: 'Valor', yield: 'Rendimiento', weight: '% de la cartera', name: 'Nombre' },
+  matching: (shown: number, total: number) =>
+    shown === total
+      ? total === 1
+        ? '1 posición'
+        : `${total} posiciones`
+      : `${shown} de ${total} posiciones`,
+  clear: 'Limpiar filtros',
+  noMatch: 'Ninguna posición coincide con la búsqueda.',
   weight: (percent: string) => `${percent} de la cartera`,
   unvalued: (currencies: string) =>
     `No hay cotización de ${currencies}: esas posiciones no suman al total.`,

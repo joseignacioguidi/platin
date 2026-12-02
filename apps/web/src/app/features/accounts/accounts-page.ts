@@ -24,15 +24,24 @@ import {
   PlSkeleton,
   PlTone,
 } from '@platin/web-ui';
+import { InvestmentsStore } from '../investments/investments.store';
+import { accountPortfolio } from '../investments/portfolio-format';
+import { PortfolioRow } from '../investments/portfolio-row';
 import { PlanGate, PlUsage, showPlanBlock } from '../plans/plan-gate';
 import { PlanStore } from '../plans/plan.store';
 import { ACCOUNT_KIND_ICONS, AccountFormSheet } from './account-form-sheet';
 import { AccountsStore } from './accounts.store';
 import { ACCOUNTS_TEXTS } from './accounts.texts';
 
+type Portfolio = NonNullable<ReturnType<typeof accountPortfolio>>;
+
+/** A row of an account in the list: a pocket, or its "Cartera". */
+type AccountRow = { id: string; pocket?: Pocket; portfolio?: Portfolio };
+
 /**
  * CTA-03: each account with its balance per currency and, below, its reserves with their use and
- * balance; on top, the totals per currency.
+ * balance; on top, the totals per currency. Issue #28: an account's investments go in a single
+ * "Cartera" row, as in the account detail (INV-17), that opens its portfolio.
  */
 @Component({
   selector: 'pl-accounts-page',
@@ -49,6 +58,7 @@ import { ACCOUNTS_TEXTS } from './accounts.texts';
     LucideDynamicIcon,
     PlanGate,
     PlUsage,
+    PortfolioRow,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-4' },
@@ -158,26 +168,35 @@ import { ACCOUNTS_TEXTS } from './accounts.texts';
             ></svg>
           </a>
           <ul class="border-t border-line-soft">
-            @for (pocket of ordered(account); track pocket.id) {
+            @for (row of rows(account); track row.id) {
               <li class="border-b border-line-soft last:border-b-0">
-                <a
-                  [routerLink]="['/app/reservas', pocket.id]"
-                  class="block rounded-xl"
-                  [attr.aria-label]="texts.detail.openPocket(heading(pocket))"
-                >
-                  <pl-list-item
-                    [heading]="heading(pocket)"
-                    [subtitle]="pocketSubtitle(pocket)"
-                    [icon]="pocketIcons[pocket.kind].icon"
-                    [tone]="pocketIcons[pocket.kind].tone"
+                @if (row.pocket; as pocket) {
+                  <a
+                    [routerLink]="['/app/reservas', pocket.id]"
+                    class="block rounded-xl"
+                    [attr.aria-label]="texts.detail.openPocket(heading(pocket))"
                   >
-                    <pl-money
-                      class="text-[17px]"
-                      [amount]="pocket.balance"
-                      [currency]="pocket.currency"
-                    />
-                  </pl-list-item>
-                </a>
+                    <pl-list-item
+                      [heading]="heading(pocket)"
+                      [subtitle]="pocketSubtitle(pocket)"
+                      [icon]="pocketIcons[pocket.kind].icon"
+                      [tone]="pocketIcons[pocket.kind].tone"
+                    >
+                      <pl-money
+                        class="text-[17px]"
+                        [amount]="pocket.balance"
+                        [currency]="pocket.currency"
+                      />
+                    </pl-list-item>
+                  </a>
+                } @else if (row.portfolio; as portfolio) {
+                  <pl-portfolio-row
+                    [accountId]="account.id"
+                    [accountName]="account.name"
+                    [pockets]="portfolio.pockets"
+                    [share]="portfolio.share"
+                  />
+                }
               </li>
             }
           </ul>
@@ -206,6 +225,7 @@ export class AccountsPage implements OnInit {
   private readonly router = inject(Router);
   private readonly plan = inject(PlanStore);
   private readonly injector = inject(Injector);
+  private readonly investments = inject(InvestmentsStore);
   /** A new account also creates its balance in pesos. */
   protected readonly accountGate = ['accounts', 'pockets'] as const;
 
@@ -228,11 +248,32 @@ export class AccountsPage implements OnInit {
     return PL_TONE_CLASSES[tone];
   }
 
-  /** The account balances first, then its reserves. */
-  protected ordered(account: Account): Pocket[] {
+  /** INV-17 / issue #28: the portfolio of each active account with investments. */
+  protected readonly portfolios = computed(() => {
+    const data = this.investments.investments();
+    const result = new Map<string, Portfolio>();
+    for (const account of this.store.accounts()) {
+      const portfolio = accountPortfolio(data, account.id);
+      if (portfolio) result.set(account.id, portfolio);
+    }
+    return result;
+  });
+
+  /**
+   * The rows of an account: its balances first, then "Cartera" when it has investments, then
+   * the rest of its reserves (the investments go inside "Cartera").
+   */
+  protected rows(account: Account): AccountRow[] {
+    const portfolio = this.portfolios().get(account.id);
+    const pockets = (list: Pocket[]) => list.map((pocket) => ({ id: pocket.id, pocket }));
     return [
-      ...account.pockets.filter((p) => p.kind === 'AVAILABLE'),
-      ...account.pockets.filter((p) => p.kind !== 'AVAILABLE'),
+      ...pockets(account.pockets.filter((p) => p.kind === 'AVAILABLE')),
+      ...(portfolio ? [{ id: 'portfolio', portfolio }] : []),
+      ...pockets(
+        account.pockets.filter(
+          (p) => p.kind !== 'AVAILABLE' && !(portfolio && p.kind === 'INVESTMENT'),
+        ),
+      ),
     ];
   }
 

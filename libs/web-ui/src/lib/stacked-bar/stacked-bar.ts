@@ -6,6 +6,8 @@ export type PlStackTone =
   'expense' | 'card' | 'brand' | 'pending' | 'transfer' | 'savings' | 'muted' | 'ink';
 
 export interface PlStackSegment {
+  /** What the segment stands for, sent back when a selectable donut is tapped. */
+  key?: string;
   label: string;
   /** Decimal string; negative values count as zero. */
   amount: string;
