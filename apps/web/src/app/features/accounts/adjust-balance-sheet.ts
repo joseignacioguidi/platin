@@ -4,7 +4,7 @@ import type { Pocket } from '@platin/contracts';
 import { LocalDate } from '@platin/domain';
 import { parseTypedAmount, PlButton, PlDateField, PlMoney, PlSheet } from '@platin/web-ui';
 import { AuthService } from '../../core/auth/auth.service';
-import { errorMessage } from '../../core/errors';
+import { errorMessage, problemOf } from '../../core/errors';
 import { FormField, INPUT_CLASS } from '../../core/forms/form-field';
 import { Today } from '../../core/today';
 import { InvestmentsStore } from '../investments/investments.store';
@@ -66,9 +66,34 @@ import { ACCOUNTS_TEXTS } from './accounts.texts';
       @if (error()) {
         <p class="rounded-2xl bg-expense-soft px-4 py-3 text-sm" role="alert">{{ error() }}</p>
       }
-      <button plButton size="lg" type="button" [disabled]="saving()" (click)="save()">
-        {{ valuation ? texts.saveValue : texts.save }}
-      </button>
+      @if (askReplace()) {
+        <div class="flex flex-col gap-3 rounded-2xl bg-pending-soft px-4 py-3" role="alert">
+          <p class="text-sm">{{ texts.replaceAsk }}</p>
+          <div class="flex gap-2">
+            <button
+              plButton
+              type="button"
+              class="flex-1"
+              [disabled]="saving()"
+              (click)="saveValuation(true)"
+            >
+              {{ texts.replaceYes }}
+            </button>
+            <button
+              plButton="secondary"
+              type="button"
+              class="flex-1"
+              (click)="askReplace.set(false)"
+            >
+              {{ texts.replaceNo }}
+            </button>
+          </div>
+        </div>
+      } @else {
+        <button plButton size="lg" type="button" [disabled]="saving()" (click)="save()">
+          {{ valuation ? texts.saveValue : texts.save }}
+        </button>
+      }
     </pl-sheet>
   `,
 })
@@ -85,12 +110,17 @@ export class AdjustBalanceSheet {
   private readonly investments = inject(InvestmentsStore);
   private readonly auth = inject(AuthService);
 
-  protected readonly real = signal('');
+  /** An investment starts from its current value, ready to correct (issue #25). */
+  protected readonly real = signal(
+    this.valuation && this.pocket.balance !== '0.00' ? this.pocket.balance.replace('.', ',') : '',
+  );
   protected readonly rate = signal('');
   protected readonly date = signal<LocalDate>(this.today.date());
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly message = signal<string | null>(null);
+  /** Issue #25: that date already has a valuation; replacing it waits for a confirmation. */
+  protected readonly askReplace = signal(false);
   protected readonly needsRate = computed(
     () => !this.valuation && this.pocket.currency !== (this.auth.user()?.baseCurrency ?? 'ARS'),
   );
@@ -101,6 +131,7 @@ export class AdjustBalanceSheet {
 
   protected setDate(date: LocalDate | null): void {
     if (date) this.date.set(date);
+    this.askReplace.set(false);
   }
 
   protected async save(): Promise<void> {
@@ -130,7 +161,7 @@ export class AdjustBalanceSheet {
     }
   }
 
-  private async saveValuation(): Promise<void> {
+  protected async saveValuation(replace = false): Promise<void> {
     const value = parseTypedAmount(this.real().trim());
     if (value === undefined) {
       this.error.set(this.texts.errorValue);
@@ -141,10 +172,12 @@ export class AdjustBalanceSheet {
     try {
       await this.investments.saveValuations({
         items: [{ pocketId: this.pocket.id, date: this.date(), value }],
+        ...(replace ? { replace } : {}),
       });
       this.ref.close(true);
     } catch (error) {
-      this.error.set(errorMessage(error));
+      if (problemOf(error)?.code === 'VALUATION_SAME_DAY') this.askReplace.set(true);
+      else this.error.set(errorMessage(error));
     } finally {
       this.saving.set(false);
     }

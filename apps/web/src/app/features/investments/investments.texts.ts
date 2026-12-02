@@ -169,6 +169,10 @@ export const INVESTMENTS_TEXTS = {
     save: 'Guardar valores',
     nothing: 'Cargá al menos un valor.',
     invalid: (name: string) => `Revisá el valor de ${name}.`,
+    /** Issue #25: some of them already have a value on that date. */
+    replaceAsk: 'Ya hay valores cargados para esa fecha. ¿Los reemplazamos?',
+    replaceYes: 'Reemplazar',
+    replaceNo: 'Cancelar',
     saved: (count: number) => (count === 1 ? 'Guardamos 1 valor.' : `Guardamos ${count} valores.`),
     automaticTitle: 'Con valor automático',
     automaticHint: 'Se valúan solas a fin de cada mes; no hace falta cargarlas.',

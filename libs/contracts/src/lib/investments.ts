@@ -180,6 +180,11 @@ export const createValuationsRequestSchema = z.object({
     .refine((items) => new Set(items.map((i) => i.pocketId)).size === items.length, {
       message: 'Cada inversión va una sola vez',
     }),
+  /**
+   * Issue #25: replaces the valuation an investment already has on that same date (its yield is
+   * recomputed). Without it, a valuation on that date is VALUATION_SAME_DAY.
+   */
+  replace: z.boolean().optional(),
 });
 
 export const valuationsResponseSchema = z.object({ items: z.array(valuationSchema) });

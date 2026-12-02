@@ -167,6 +167,10 @@ export const ACCOUNTS_TEXTS = {
     saveValue: 'Actualizar valor',
     errorBalance: 'Ingresá el saldo real.',
     errorValue: 'Ingresá el valor de hoy.',
+    /** Issue #25: there is already a valuation on that date. */
+    replaceAsk: 'Ya cargaste un valor para ese día. ¿Lo reemplazamos?',
+    replaceYes: 'Reemplazar',
+    replaceNo: 'Cancelar',
     real: 'Saldo real',
     date: 'Fecha',
     rate: 'Cotización (opcional: si no, la del día)',
