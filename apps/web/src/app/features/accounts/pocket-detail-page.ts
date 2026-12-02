@@ -8,7 +8,7 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { LucideChevronLeft } from '@lucide/angular';
 import type { InvestmentPocket, Movement, Pocket } from '@platin/contracts';
 import { Money } from '@platin/domain';
@@ -198,18 +198,83 @@ import { PocketFormData, PocketFormSheet } from './pocket-form-sheet';
               {{ archiveError() }}
             </p>
           }
-          <button
-            plButton="ghost"
-            type="button"
-            class="self-center"
-            [disabled]="archiving()"
-            [plPlanGate]="restoreGate(pocket)"
-            (click)="toggleArchive(pocket)"
-          >
-            {{ pocket.archived ? t.unarchive : t.archive }}
-          </button>
-          @if (!pocket.archived) {
-            <p class="text-center text-xs text-muted">{{ t.archiveHint }}</p>
+          @if (confirming() === 'archive') {
+            <div class="flex flex-col gap-3 rounded-2xl bg-pending-soft px-4 py-3" role="alert">
+              <p class="text-sm">
+                {{ t.archiveWithBalance }}
+                <pl-money [amount]="pocket.balance" [currency]="pocket.currency" />.
+                {{ t.archiveWithBalanceBody }}
+              </p>
+              <div class="flex gap-2">
+                <button
+                  plButton
+                  type="button"
+                  class="flex-1"
+                  [disabled]="archiving()"
+                  (click)="toggleArchive(pocket, true)"
+                >
+                  {{ t.archiveAnyway }}
+                </button>
+                <button
+                  plButton="secondary"
+                  type="button"
+                  class="flex-1"
+                  (click)="confirming.set(null)"
+                >
+                  {{ t.cancel }}
+                </button>
+              </div>
+            </div>
+          } @else if (confirming() === 'remove') {
+            <div class="flex flex-col gap-3 rounded-2xl bg-expense-soft px-4 py-3" role="alert">
+              <p class="text-sm">{{ t.removeConfirm }}</p>
+              <div class="flex gap-2">
+                <button
+                  plButton="danger"
+                  type="button"
+                  class="flex-1"
+                  [disabled]="archiving()"
+                  (click)="remove(pocket)"
+                >
+                  {{ t.removeYes }}
+                </button>
+                <button
+                  plButton="secondary"
+                  type="button"
+                  class="flex-1"
+                  (click)="confirming.set(null)"
+                >
+                  {{ t.cancel }}
+                </button>
+              </div>
+            </div>
+          } @else {
+            <button
+              plButton="ghost"
+              type="button"
+              class="self-center"
+              [disabled]="archiving()"
+              [plPlanGate]="restoreGate(pocket)"
+              (click)="toggleArchive(pocket)"
+            >
+              {{ pocket.archived ? t.unarchive : t.archive }}
+            </button>
+            @if (!pocket.archived) {
+              <p class="text-center text-xs text-muted">
+                {{ pocket.kind === 'INVESTMENT' ? t.investmentArchiveHint : t.archiveHint }}
+              </p>
+            }
+            @if (pocket.kind === 'INVESTMENT') {
+              <button
+                plButton="ghost"
+                type="button"
+                class="self-center"
+                [disabled]="archiving()"
+                (click)="confirming.set('remove')"
+              >
+                {{ t.remove }}
+              </button>
+            }
           }
         </section>
       }
@@ -232,6 +297,7 @@ export class PocketDetailPage {
   private readonly bus = inject(RefreshBus);
   private readonly today = inject(Today);
   private readonly hideAmounts = inject(HideAmounts);
+  private readonly router = inject(Router);
 
   /** By id, so an archived pocket opens too. */
   protected readonly resource = httpResource<Pocket>(() => `${API}/pockets/${this.id()}`);
@@ -262,6 +328,8 @@ export class PocketDetailPage {
   });
   protected readonly archiving = signal(false);
   protected readonly archiveError = signal<string | null>(null);
+  /** Issue #26: archiving an investment with a balance, or deleting it, asks first. */
+  protected readonly confirming = signal<'archive' | 'remove' | null>(null);
 
   /** Last six month-end balances as bars (negative balances draw as empty). */
   protected readonly history = computed(() => {
@@ -372,13 +440,34 @@ export class PocketDetailPage {
     }
   }
 
-  protected async toggleArchive(pocket: Pocket): Promise<void> {
+  protected async toggleArchive(pocket: Pocket, confirmed = false): Promise<void> {
+    const withBalance = !Money.of(pocket.balance, pocket.currency).isZero();
+    if (!pocket.archived && pocket.kind === 'INVESTMENT' && withBalance && !confirmed) {
+      this.confirming.set('archive');
+      return;
+    }
     this.archiving.set(true);
     this.archiveError.set(null);
     try {
       await this.store.updatePocket(pocket.id, { archived: !pocket.archived });
+      this.confirming.set(null);
     } catch (error) {
       this.archiveError.set(errorMessage(error));
+    } finally {
+      this.archiving.set(false);
+    }
+  }
+
+  /** Issue #26: after deleting it, back to its account. */
+  protected async remove(pocket: Pocket): Promise<void> {
+    this.archiving.set(true);
+    this.archiveError.set(null);
+    try {
+      await this.store.removePocket(pocket.id);
+      await this.router.navigate(['/app/cuentas', pocket.accountId], { replaceUrl: true });
+    } catch (error) {
+      this.archiveError.set(errorMessage(error));
+      this.confirming.set(null);
     } finally {
       this.archiving.set(false);
     }

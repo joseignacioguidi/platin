@@ -82,6 +82,11 @@ export class AccountsStore {
     return this.write(this.http.patch<Pocket>(`${API}/pockets/${id}`, changes));
   }
 
+  /** Issue #26: deletes an investment with its movements, valuations and transfers. */
+  removePocket(id: string): Promise<void> {
+    return this.write(this.http.delete<void>(`${API}/pockets/${id}`));
+  }
+
   adjust(pocketId: string, request: AdjustBalanceRequest): Promise<AdjustBalanceResponse> {
     return this.write(
       this.http.post<AdjustBalanceResponse>(`${API}/pockets/${pocketId}/adjust`, request),

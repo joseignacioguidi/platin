@@ -96,7 +96,7 @@ Catorce módulos; cada caso de uso tiene un código para referenciarlo en el pla
   - **Ingresar desde una cuenta**: transferencia desde el saldo de cualquier cuenta (la suya, por defecto), con dos montos si las monedas son distintas.
   - **Ajustar saldo** (en una inversión, **Actualizar valor**): "Usalo para sumar intereses o corregir una diferencia con tu banco." Crea un movimiento de ajuste por la diferencia; en una inversión, una valuación (INV-03, 04). Una inversión vinculada o un plazo fijo no la tienen: su valor se calcula (INV-16).
   - El saldo de una cuenta también se puede ajustar, solo con la segunda opción: "Corregí una diferencia con tu banco o billetera."
-- **CTA-07** Archivar un apartado o una cuenta cuando su saldo es 0; el histórico se conserva.
+- **CTA-07** Archivar un apartado o una cuenta cuando su saldo es 0; el histórico se conserva. Una inversión se puede archivar con saldo, con confirmación: archivada deja de sumar en los totales y en el patrimonio, como todo lo archivado. Una inversión (y solo una inversión) también se puede eliminar, con confirmación explícita: se borran sus movimientos, valores y transferencias enteras, así que la plata de cada transferencia vuelve al apartado del otro lado. No se puede deshacer (issue #26, ADR 0053).
 
 ### 3. Movimientos
 
