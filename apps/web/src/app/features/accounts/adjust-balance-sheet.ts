@@ -80,8 +80,7 @@ import { ACCOUNTS_TEXTS } from './accounts.texts';
               {{ texts.replaceYes }}
             </button>
             <button
-              plButton
-              variant="secondary"
+              plButton="secondary"
               type="button"
               class="flex-1"
               (click)="askReplace.set(false)"

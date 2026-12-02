@@ -147,8 +147,7 @@ import { INVESTMENTS_TEXTS } from './investments.texts';
               {{ t.replaceYes }}
             </button>
             <button
-              plButton
-              variant="secondary"
+              plButton="secondary"
               type="button"
               class="flex-1"
               (click)="askReplace.set(false)"
