@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { Currency, currencySymbol, formatMoney, Money } from '@platin/domain';
+import { Currency, currencySymbol, formatMoney, formatPrice, Money } from '@platin/domain';
 import { HideAmounts } from './hide-amounts';
 
 export type PlMoneyTone = 'none' | 'income' | 'expense' | 'pending' | 'muted';
@@ -36,6 +36,8 @@ export class PlMoney {
   readonly decimals = input<boolean | 'auto'>('auto');
   readonly sign = input<'auto' | 'always' | 'never'>('auto');
   readonly tone = input<PlMoneyTone>('none');
+  /** A unit price: shown with its decimals (up to 6), not rounded to cents (ADR 0052). */
+  readonly price = input(false);
 
   protected readonly hideAmounts = inject(HideAmounts);
 
@@ -45,9 +47,11 @@ export class PlMoney {
   });
 
   protected readonly symbol = computed(() => currencySymbol(this.money().currency));
-  protected readonly text = computed(() =>
-    formatMoney(this.money(), { decimals: this.decimals(), signDisplay: this.sign() }),
-  );
+  protected readonly text = computed(() => {
+    const amount = this.amount();
+    if (this.price() && typeof amount === 'string') return formatPrice(amount, this.currency());
+    return formatMoney(this.money(), { decimals: this.decimals(), signDisplay: this.sign() });
+  });
   protected readonly toneClass = computed(() => TONES[this.tone()]);
 }
 
@@ -58,4 +62,10 @@ export class PlMoney {
 export function moneyText(amount: string, currency: Currency, hidden: boolean): string {
   if (hidden) return `${currencySymbol(currency)} •••••`;
   return formatMoney(Money.of(amount, currency), { decimals: 'auto', signDisplay: 'auto' });
+}
+
+/** Plain-text unit price with its decimals (up to 6); honors "ocultar montos" like moneyText. */
+export function priceMoneyText(price: string, currency: Currency, hidden: boolean): string {
+  if (hidden) return `${currencySymbol(currency)} •••••`;
+  return formatPrice(price, currency);
 }

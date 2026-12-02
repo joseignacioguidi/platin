@@ -1,6 +1,6 @@
 import type { Instrument, Pricing } from '@platin/contracts';
 import { Currency, dateParts, LocalDate, priceBase, toDecimal } from '@platin/domain';
-import { moneyText, type PlStackTone } from '@platin/web-ui';
+import { priceMoneyText, type PlStackTone } from '@platin/web-ui';
 import { INVESTMENTS_TEXTS } from './investments.texts';
 
 /** Color of each instrument in the composition bar and the list (palette tokens only). */
@@ -27,14 +27,14 @@ export const TONE_BG: Record<PlStackTone, string> = {
   ink: 'bg-ink',
 };
 
-/** "$ 21.420,00" or, for bonds and ONs, "USD 49,61 c/100" (INV-13, 15). */
+/** "$ 21.420,00", "$ 184,310881" or, for bonds and ONs, "USD 49,61 c/100" (INV-13, 15). */
 export function priceText(
   price: string,
   currency: Currency,
   type: Instrument,
   hidden: boolean,
 ): string {
-  const text = moneyText(price, currency, hidden);
+  const text = priceMoneyText(price, currency, hidden);
   return priceBase(type) === '1' ? text : INVESTMENTS_TEXTS.units.per100(text);
 }
 

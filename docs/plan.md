@@ -1548,7 +1548,7 @@ El primer proveedor real: ArgentinaDatos, con todos los FCI que informan a la CA
 - busco "super ahorro" y aparecen sus clases con su moneda; "Superfondo 2000" y los demás dados de baja no aparecen;
 - vinculo mi apartado en pesos a "Super Ahorro $ - Clase A" con 150 cuotapartes y Inversiones muestra la cantidad, el valor cuotaparte con su fecha y el valor (cantidad × valor cuotaparte), sin cargar nada;
 - vincular un fondo en dólares a un apartado en pesos responde `INSTRUMENT_CURRENCY_MISMATCH`;
-- invierto $ 500.000 desde la carga rápida y me propone 24,25357324 cuotapartes (con el valor cuotaparte del ejemplo), que puedo corregir; rescatar más cuotapartes de las que tengo no se puede;
+- invierto $ 500.000 desde la carga rápida y me propone 24.253,57324257 cuotapartes (con el valor cuotaparte del ejemplo), que puedo corregir; rescatar más cuotapartes de las que tengo no se puede;
 - "Corregir cantidad" suma o resta cuotapartes sin crear movimientos de plata;
 - con ArgentinaDatos caído (simulado), Inversiones muestra el último valor guardado con "Precio al…" y nada se rompe;
 - al empezar el mes, la valuación automática usa el valor cuotaparte del último día del mes anterior (o el anterior más cercano);

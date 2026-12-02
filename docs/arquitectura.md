@@ -1279,7 +1279,7 @@ Sin mockups propios: siguen las pantallas de Inversiones y del detalle de la cue
 | `PortfolioCard` | Tarjeta por cuenta en Inversiones: nombre, valor, rendimiento y barra de composición por tipo. Reemplaza a la lista de posiciones |
 | `PortfolioPage` | `/app/cuentas/:id/cartera` y `/app/ahorros/inversiones/cartera`: encabezado con valor y rendimiento, dona por tipo, reparto por moneda, evolución, reparto por cuenta (solo en la de todas) y posiciones con barra de peso. "+ Nueva inversión" abre el formulario de reserva con el tipo inversión y la cuenta elegidos |
 | Fila de posición | Símbolo, "cantidad × precio" (en bonos y ONs, "VN × precio c/100"), valor, peso y rendimiento; lleva al detalle de la reserva |
-| Selector de instrumento | Cada resultado con su precio y la fecha ("$ 20.615,52 al 27/11") |
+| Selector de instrumento | Cada resultado con su precio y la fecha ("$ 20,615519 al 27/11") |
 | Alta vinculada | En el formulario de reserva, con un instrumento elegido, "Cantidad" y "Cuánto pagaste (opcional)" en lugar de "Saldo de hoy"; abajo, el valor de hoy calculado en vivo |
 | `PayoutSheet` | "Cobro de renta o amortización" en el detalle de un bono u ON: monto, cuenta destino y fecha |
 
@@ -1447,7 +1447,7 @@ Cómo se usan:
 5. **Moneda.** Data912 da cada CEDEAR o acción en pesos (`AAPL`), dólares MEP (`AAPLD`) y cable (`AAPLC`) como tickers distintos, sin decir la moneda: se deduce comparando precios. ArgentinaDatos tampoco la informa: sale del nombre del fondo. CoinGecko se pide siempre en USD. Detalle en `docs/adr/0041-inversiones-con-precio-implementacion.md`.
 6. **Pedidos con tiempo límite** de 5 segundos, como las cotizaciones. Ningún pedido a un proveedor bloquea una escritura del usuario.
 7. **Bonos y ONs (iteración 16).** Cotizan cada 100 de valor nominal: valor = nominales × precio ÷ 100 (`priceBase(type)` en `libs/domain`: 100 para `BOND` y `CORPORATE_BOND`, 1 para el resto). Su moneda sale de la misma regla que los CEDEARs. El histórico solo existe para los tickers en pesos.
-8. **Precio en el catálogo (iteración 16).** La descarga del catálogo guarda también el precio que trae cada fila en `InstrumentPrice` (el `c` de Data912, el `vcp` de ArgentinaDatos, el `current_price` de `/coins/markets`). Así el buscador muestra precio sin pedidos extra.
+8. **Precio en el catálogo (iteración 16).** La descarga del catálogo guarda también el precio que trae cada fila en `InstrumentPrice` (el `c` de Data912, el `vcp` de ArgentinaDatos ÷ 1.000, porque es el valor de mil cuotapartes (ADR 0052), el `current_price` de `/coins/markets`). Así el buscador muestra precio sin pedidos extra.
 
 ## Infraestructura y deploy
 

@@ -185,3 +185,15 @@ export function formatMoney(money: Money, options: FormatMoneyOptions = {}): str
   if (money.isNegative()) return `−${body}`;
   return signDisplay === 'always' ? `+${body}` : body;
 }
+
+/**
+ * A unit price with the decimals it has, between 2 and 6 (ADR 0052): "$ 184,310881" for a fund
+ * unit, "$ 21.420,00" for a CEDEAR. Prices are not money: they are never rounded to cents.
+ */
+export function formatPrice(price: DecimalInput, currency: Currency): string {
+  const value = toDecimal(price).abs().toDecimalPlaces(6, Decimal.ROUND_HALF_UP);
+  const places = Math.max(2, value.decimalPlaces());
+  const [integer, fraction] = value.toFixed(places).split('.');
+  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${SYMBOL[currency]} ${grouped},${fraction}`;
+}

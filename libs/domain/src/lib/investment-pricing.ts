@@ -202,3 +202,20 @@ export function autoValuationsDue(
     )
     .map((pocket) => ({ pocketId: pocket.pocketId, date }));
 }
+
+/** A new price this many times above or below the last one is taken as a change of scale. */
+export const PRICE_SCALE_JUMP = 500;
+
+/**
+ * ADR 0052: true when a new price is ~1000× the previous one or its thousandth (a source that
+ * starts quoting per 1.000 units, or stops). No market moves that much between two prices.
+ */
+export function isPriceScaleJump(previous: DecimalInput, next: DecimalInput): boolean {
+  const before = toDecimal(previous);
+  const after = toDecimal(next);
+  if (!before.greaterThan(0) || !after.greaterThan(0)) return false;
+  const ratio = after.dividedBy(before);
+  return (
+    ratio.greaterThanOrEqualTo(PRICE_SCALE_JUMP) || ratio.lessThanOrEqualTo(1 / PRICE_SCALE_JUMP)
+  );
+}

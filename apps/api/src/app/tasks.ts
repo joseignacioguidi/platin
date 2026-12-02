@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { runAgentEvaluation } from '../agent/evaluation';
+import { FundScaleFixService } from '../investments/fund-scale-fix.service';
 import { InvestmentsService } from '../investments/investments.service';
 import { AppModule } from './app.module';
 
@@ -42,6 +43,18 @@ const TASKS: Record<string, (app: TaskContext, args: readonly string[]) => Promi
     }
     console.log(
       `${items.length} linked investments, ${pending.length} ${dryRun ? 'to value (dry run: nothing written)' : 'valued today'}.`,
+    );
+  },
+  /** Issue #27 (ADR 0052): fixes what was valued with the fund prices 1.000 times too big. */
+  'fix-fund-scale': async (app, args) => {
+    const dryRun = args.includes('--dry-run');
+    const items = await app.get(FundScaleFixService).run(dryRun);
+    for (const item of items) {
+      console.log(`${item.userId} | ${item.account} › ${item.name} (${item.currency})`);
+      for (const change of item.changes) console.log(`    ${change}`);
+    }
+    console.log(
+      `${items.length} investments ${dryRun ? 'to fix (dry run: nothing written)' : 'fixed'}.`,
     );
   },
 };

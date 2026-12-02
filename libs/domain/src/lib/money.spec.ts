@@ -1,4 +1,4 @@
-import { formatMoney, Money, toDecimal } from './money';
+import { formatMoney, formatPrice, Money, toDecimal } from './money';
 import { ars, usd } from './test-helpers';
 
 describe('Money', () => {
@@ -47,5 +47,19 @@ describe('Money', () => {
     expect(formatMoney(usd('24.99'), { decimals: 'auto' })).toBe('USD 24,99');
     expect(formatMoney(ars('-500'))).toBe('−$ 500,00');
     expect(formatMoney(ars('500'), { signDisplay: 'always' })).toBe('+$ 500,00');
+  });
+});
+
+describe('formatPrice (ADR 0052)', () => {
+  it('keeps the decimals of a fund unit, up to 6', () => {
+    expect(formatPrice('184.310881', 'ARS')).toBe('$ 184,310881');
+    expect(formatPrice('184.310000', 'ARS')).toBe('$ 184,31');
+    expect(formatPrice('1375.107269', 'ARS')).toBe('$ 1.375,107269');
+  });
+
+  it('a price with cents or less shows two decimals', () => {
+    expect(formatPrice('21420', 'ARS')).toBe('$ 21.420,00');
+    expect(formatPrice('49.61', 'USD')).toBe('USD 49,61');
+    expect(formatPrice('0.12345678', 'USD')).toBe('USD 0,123457');
   });
 });

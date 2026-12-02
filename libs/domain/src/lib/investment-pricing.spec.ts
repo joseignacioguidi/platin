@@ -1,5 +1,6 @@
 import {
   autoValuationsDue,
+  isPriceScaleJump,
   firstNegativeHolding,
   holdingUnits,
   linkedStart,
@@ -16,14 +17,14 @@ import { InstrumentType } from './enums';
 import { ars, d, usd } from './test-helpers';
 
 describe('marketValue and unitsForAmount (rule "Inversiones con precio automático")', () => {
-  it('FCI example: 150 units of Super Ahorro $ at 20.615,519 are worth 3.092.327,85', () => {
-    expect(marketValue('150', '20615.519', 'ARS').toString()).toBe('3092327.85');
+  it('FCI example: 150 units of Super Ahorro $ at 20,615519 are worth 3.092,33', () => {
+    expect(marketValue('150', '20.615519', 'ARS').toString()).toBe('3092.33');
   });
 
-  it('FCI example: investing 500.000 at that price proposes 24,25357324 units, worth 500.000,00', () => {
-    const units = unitsForAmount(ars('500000'), '20615.519');
-    expect(units.toFixed(8)).toBe('24.25357324');
-    expect(marketValue(units, '20615.519', 'ARS').toString()).toBe('500000.00');
+  it('FCI example: investing 500.000 at that price proposes 24.253,57324257 units, worth 500.000,00', () => {
+    const units = unitsForAmount(ars('500000'), '20.615519');
+    expect(units.toFixed(8)).toBe('24253.57324257');
+    expect(marketValue(units, '20.615519', 'ARS').toString()).toBe('500000.00');
   });
 
   it('CEDEAR example: 20 AAPL at 13.000 are worth 260.000; invested 240.000 → yield 20.000', () => {
@@ -225,5 +226,22 @@ describe('linkedStart (INV-16, rule "Alta de una inversión vinculada")', () => 
       todayYield: null,
     });
     expect(() => linkedStart(null, null)).toThrow();
+  });
+});
+
+describe('isPriceScaleJump (ADR 0052)', () => {
+  it('flags a price about 1000 times the previous one, or its thousandth', () => {
+    expect(isPriceScaleJump('184.310881', '184310.881')).toBe(true);
+    expect(isPriceScaleJump('184310.881', '184.310881')).toBe(true);
+  });
+
+  it('lets real market moves through, even big ones', () => {
+    expect(isPriceScaleJump('184.310881', '185.02')).toBe(false);
+    expect(isPriceScaleJump('100', '300')).toBe(false);
+    expect(isPriceScaleJump('100', '1')).toBe(false);
+  });
+
+  it('a missing or zero price is never a jump', () => {
+    expect(isPriceScaleJump('0', '10')).toBe(false);
   });
 });

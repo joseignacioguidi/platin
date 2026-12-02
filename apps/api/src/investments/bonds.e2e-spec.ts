@@ -128,7 +128,7 @@ describe('bonds, ONs and consistent linked investments', () => {
     const [classA] = await search('MUTUAL_FUND', 'super ahorro');
     expect(classA).toMatchObject({
       name: 'Super Ahorro $ - Clase A',
-      price: '20615.519000',
+      price: '20.615519',
       priceDate: '2026-11-24',
     });
   });

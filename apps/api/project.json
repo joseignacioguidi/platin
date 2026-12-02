@@ -58,6 +58,14 @@
         "cwd": "apps/api"
       }
     },
+    "fix-fund-scale": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node --env-file-if-exists=../../.env scripts/fix-fund-scale.mjs",
+        "cwd": "apps/api"
+      }
+    },
     "agent-eval": {
       "executor": "nx:run-commands",
       "dependsOn": ["build"],

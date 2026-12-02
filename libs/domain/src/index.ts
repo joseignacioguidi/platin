@@ -25,3 +25,4 @@ export * from './lib/account-feed';
 export * from './lib/agent-proposals';
 export * from './lib/statement-import';
 export * from './lib/holdings-import';
+export * from './lib/fund-scale';

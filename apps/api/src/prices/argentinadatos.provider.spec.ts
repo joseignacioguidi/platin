@@ -9,6 +9,7 @@ import {
   fundSymbol,
   parseFunds,
   previousBusinessDay,
+  unitValue,
 } from './argentinadatos.provider';
 import type { PricedInstrument } from './price-provider';
 
@@ -70,8 +71,8 @@ describe('fundsCatalog', () => {
       type: 'MUTUAL_FUND',
       currency: 'ARS',
       category: 'mercadoDinero',
-      // INV-15: the unit value it came with, stored with the catalog for the search.
-      price: { date: '2026-11-24', price: '20654.68' },
+      // INV-15: the value of one unit (vcp ÷ 1.000), stored with the catalog for the search.
+      price: { date: '2026-11-24', price: '20.65468' },
     });
     expect(
       catalog.find((c) => c.externalId === 'Super Ahorro U$S - Clase A ex Letes')?.currency,
@@ -95,6 +96,15 @@ describe('fundsCatalog', () => {
     );
     expect(repeated).toHaveLength(1);
     expect(repeated[0].category).toBe('rentaFija');
+  });
+});
+
+describe('unitValue (ADR 0052)', () => {
+  it('vcp is the value of 1.000 units: Superfondo Renta Fija A is worth 184,310881 per unit', () => {
+    // On 2026-12-01: patrimonio 425.768.985.890,62 ÷ ccp 2.310.058.872,24 = 184,31.
+    expect(unitValue('184310.881')).toBe('184.310881');
+    expect(unitValue('20654.68')).toBe('20.65468');
+    expect(unitValue('1000')).toBe('1');
   });
 });
 
@@ -135,8 +145,8 @@ describe('ArgentinaDatosProvider', () => {
     ]);
     expect(urls).toEqual(['https://ad.test/v1/finanzas/fci/mercadoDinero/ultimo']);
     expect(prices).toEqual([
-      { externalId: 'Super Ahorro $ - Clase A', date: '2026-11-24', price: '20654.68' },
-      { externalId: 'Super Ahorro $ - Clase B', date: '2026-11-24', price: '25128.158' },
+      { externalId: 'Super Ahorro $ - Clase A', date: '2026-11-24', price: '20.65468' },
+      { externalId: 'Super Ahorro $ - Clase B', date: '2026-11-24', price: '25.128158' },
     ]);
   });
 
@@ -152,7 +162,7 @@ describe('ArgentinaDatosProvider', () => {
     expect(price).toEqual({
       externalId: 'Super Ahorro $ - Clase A',
       date: '2026-11-27',
-      price: '20654.68',
+      price: '20.65468',
     });
     expect(urls).toEqual([
       'https://ad.test/v1/finanzas/fci/mercadoDinero/2026/11/30',

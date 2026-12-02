@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { InstrumentResult, Listing } from '@platin/contracts';
-import { compareDates, Decimal, LocalDate } from '@platin/domain';
+import { compareDates, daysBetween, Decimal, isPriceScaleJump, LocalDate } from '@platin/domain';
 import { ClockService } from '../common/clock.service';
 import { date, rate, toDbDate } from '../common/serialize';
 import type { InstrumentType, PriceSource } from '../generated/prisma/client';
@@ -24,6 +24,8 @@ export const SOURCE_BY_TYPE: Partial<Record<InstrumentType, PriceSource>> = {
 };
 
 const SEARCH_LIMIT = 20;
+/** A stored price older than this is not compared against (a long gap can be a real move). */
+const SCALE_CHECK_DAYS = 31;
 
 export interface LatestPrice {
   price: string;
@@ -195,6 +197,13 @@ export class PricesService {
       ]);
     }
     const fetchedAt = this.clock.now();
+    const previous = await this.lastStored([...ids.values()]);
+    for (const [day, rows] of byDate) {
+      byDate.set(
+        day,
+        rows.filter((row) => !this.scaleJump(row.instrumentId, row.price, day, previous)),
+      );
+    }
     await this.prisma.$transaction(
       [...byDate.entries()].flatMap(([day, rows]) => [
         this.prisma.instrumentPrice.deleteMany({
@@ -353,16 +362,38 @@ export class PricesService {
   ): Promise<void> {
     const byExternal = new Map(instruments.map((i) => [i.externalId, i.id]));
     const fetchedAt = this.clock.now();
+    const previous = await this.lastStored(instruments.map((i) => i.id));
     for (const fetched of prices) {
       const instrumentId = byExternal.get(fetched.externalId);
       const price = toStoredPrice(fetched.price);
       if (!instrumentId || !price) continue;
+      if (this.scaleJump(instrumentId, price, fetched.date, previous)) continue;
       await this.prisma.instrumentPrice.upsert({
         where: { instrumentId_date: { instrumentId, date: toDbDate(fetched.date) } },
         create: { instrumentId, date: toDbDate(fetched.date), price, fetchedAt },
         update: { price, fetchedAt },
       });
     }
+  }
+
+  /**
+   * ADR 0052: a price ~1000× the last stored one (or its thousandth) within a month is a change of
+   * scale at the source, not a market move: it is not stored, the instrument keeps its last price
+   * and the log says so.
+   */
+  private scaleJump(
+    instrumentId: string,
+    price: string,
+    day: LocalDate,
+    previous: Map<string, { price: string; date: LocalDate }>,
+  ): boolean {
+    const last = previous.get(instrumentId);
+    if (!last || Math.abs(daysBetween(last.date, day)) > SCALE_CHECK_DAYS) return false;
+    if (!isPriceScaleJump(last.price, price)) return false;
+    this.logger.warn(
+      `Price of ${instrumentId} on ${day} (${price}) is ~1000× the last one (${last.price} on ${last.date}): not stored`,
+    );
+    return true;
   }
 
   /** The last stored price of each instrument, without asking any source (writes use it). */
