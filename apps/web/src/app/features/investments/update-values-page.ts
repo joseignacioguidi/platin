@@ -14,7 +14,7 @@ import {
   PlMoney,
   PlSkeleton,
 } from '@platin/web-ui';
-import { errorMessage } from '../../core/errors';
+import { errorMessage, problemOf } from '../../core/errors';
 import { FormField, INPUT_CLASS } from '../../core/forms/form-field';
 import { Today } from '../../core/today';
 import { InvestmentsStore } from './investments.store';
@@ -133,9 +133,35 @@ import { INVESTMENTS_TEXTS } from './investments.texts';
       @if (error()) {
         <p class="rounded-2xl bg-expense-soft px-4 py-3 text-sm" role="alert">{{ error() }}</p>
       }
-      <button plButton size="lg" type="button" [disabled]="saving()" (click)="save()">
-        {{ t.save }}
-      </button>
+      @if (askReplace()) {
+        <div class="flex flex-col gap-3 rounded-2xl bg-pending-soft px-4 py-3" role="alert">
+          <p class="text-sm">{{ t.replaceAsk }}</p>
+          <div class="flex gap-2">
+            <button
+              plButton
+              type="button"
+              class="flex-1"
+              [disabled]="saving()"
+              (click)="save(true)"
+            >
+              {{ t.replaceYes }}
+            </button>
+            <button
+              plButton
+              variant="secondary"
+              type="button"
+              class="flex-1"
+              (click)="askReplace.set(false)"
+            >
+              {{ t.replaceNo }}
+            </button>
+          </div>
+        </div>
+      } @else {
+        <button plButton size="lg" type="button" [disabled]="saving()" (click)="save()">
+          {{ t.save }}
+        </button>
+      }
     }
   `,
 })
@@ -154,6 +180,8 @@ export class UpdateValuesPage {
   protected readonly typed = signal<Record<string, string>>({});
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** Issue #25: some value of that date already exists; replacing waits for a confirmation. */
+  protected readonly askReplace = signal(false);
 
   /** Only the investments valued by hand get a field (INV-11). */
   protected readonly manualAccounts = computed(() =>
@@ -179,6 +207,7 @@ export class UpdateValuesPage {
 
   protected setDate(date: LocalDate | null): void {
     if (date) this.date.set(date);
+    this.askReplace.set(false);
   }
 
   protected type(pocketId: string, event: Event): void {
@@ -205,7 +234,7 @@ export class UpdateValuesPage {
     );
   }
 
-  protected async save(): Promise<void> {
+  protected async save(replace = false): Promise<void> {
     if (this.saving()) return;
     const entries = this.entries();
     if (entries.length === 0) return this.error.set(this.t.nothing);
@@ -218,10 +247,11 @@ export class UpdateValuesPage {
     this.saving.set(true);
     this.error.set(null);
     try {
-      await this.store.saveValuations({ items });
+      await this.store.saveValuations({ items, ...(replace ? { replace } : {}) });
       await this.router.navigateByUrl('/app/ahorros/inversiones');
     } catch (error) {
-      this.error.set(errorMessage(error));
+      if (problemOf(error)?.code === 'VALUATION_SAME_DAY') this.askReplace.set(true);
+      else this.error.set(errorMessage(error));
     } finally {
       this.saving.set(false);
     }

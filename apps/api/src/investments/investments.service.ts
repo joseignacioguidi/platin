@@ -52,6 +52,14 @@ import { InvestmentPricingService, PricingData } from './investment-pricing.serv
 import { insertValuation, PreparedValuation } from './valuation-writer';
 
 const VALUATION_INCLUDE = { transaction: { select: { amount: true } } } as const;
+
+/** A valuation to record; `replaces` is the one of the same day it takes the place of (#25). */
+interface ValuationToWrite {
+  pocket: PocketWithAccount;
+  day: LocalDate;
+  value: Money;
+  replaces?: { id: string; transactionId: string | null; yieldAmount: Money };
+}
 type ValuationRow = Prisma.PocketValuationGetPayload<{ include: typeof VALUATION_INCLUDE }>;
 
 function toValuationDto(row: ValuationRow): Valuation {
@@ -402,7 +410,7 @@ export class InvestmentsService {
     request: CreateValuationsRequest,
   ): Promise<ValuationsResponse> {
     const today = this.clock.today();
-    const items: { pocket: PocketWithAccount; day: LocalDate; value: Money }[] = [];
+    const items: ValuationToWrite[] = [];
     for (const item of request.items) {
       const day = parseLocalDate(item.date);
       const pocket = await this.pockets.getActive(userId, item.pocketId);
@@ -432,14 +440,33 @@ export class InvestmentsService {
         where: { pocketId: pocket.id },
         orderBy: { date: 'desc' },
       });
-      if (latest && compareDates(day, date(latest.date)) <= 0) {
+      const order = latest ? compareDates(day, date(latest.date)) : 1;
+      if (order < 0) {
         throw new AppException(
           'VALUATION_NOT_LATEST',
           HttpStatus.CONFLICT,
-          'There is already a valuation on that date or a later one',
+          'There is already a later valuation',
         );
       }
-      items.push({ pocket, day, value: Money.of(item.value, pocket.currency) });
+      // Issue #25: the same day again is a replacement, only when asked (the app confirms it).
+      if (latest && order === 0 && !request.replace) {
+        throw new AppException(
+          'VALUATION_SAME_DAY',
+          HttpStatus.CONFLICT,
+          'There is already a valuation on that date',
+          undefined,
+          { pocketId: pocket.id, date: item.date },
+        );
+      }
+      const replaces =
+        latest && order === 0
+          ? {
+              id: latest.id,
+              transactionId: latest.transactionId,
+              yieldAmount: await this.yieldOf(latest.transactionId, pocket.currency),
+            }
+          : undefined;
+      items.push({ pocket, day, value: Money.of(item.value, pocket.currency), replaces });
     }
     const ids = await this.writeValuations(userId, items, 'MANUAL');
     const rows = await this.prisma.pocketValuation.findMany({
@@ -489,7 +516,7 @@ export class InvestmentsService {
         }),
         this.clock.today(),
       );
-      const items: { pocket: PocketWithAccount; day: LocalDate; value: Money }[] = [];
+      const items: ValuationToWrite[] = [];
       for (const { pocketId, date: day } of due) {
         const pocket = rows.find((row) => row.id === pocketId) as PocketWithAccount;
         const value = await this.pricing.valueAt(pocket, data, day);
@@ -557,10 +584,24 @@ export class InvestmentsService {
     return items;
   }
 
-  /** Records valuations and their yields in one transaction. Returns their ids in order. */
+  /** The yield a valuation recorded (zero when it recorded none). */
+  private async yieldOf(transactionId: string | null, currency: Currency): Promise<Money> {
+    if (!transactionId) return Money.zero(currency);
+    const row = await this.prisma.transaction.findUniqueOrThrow({
+      where: { id: transactionId },
+      select: { amount: true },
+    });
+    return Money.of(row.amount.toFixed(2), currency);
+  }
+
+  /**
+   * Records valuations and their yields in one transaction. A valuation that replaces another
+   * of the same day takes its place: the old one and its yield go, and the new yield is measured
+   * against the balance without it. Returns their ids in order.
+   */
   private async writeValuations(
     userId: string,
-    items: readonly { pocket: PocketWithAccount; day: LocalDate; value: Money }[],
+    items: readonly ValuationToWrite[],
     source: 'MANUAL' | 'AUTO',
   ): Promise<string[]> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
@@ -569,26 +610,52 @@ export class InvestmentsService {
       select: { id: true },
     });
     const prepared: PreparedValuation[] = [];
-    for (const { pocket, day, value } of items) {
-      prepared.push(await this.prepareValuation(userId, user.baseCurrency, pocket, day, value));
+    for (const { pocket, day, value, replaces } of items) {
+      prepared.push(
+        await this.prepareValuation(
+          userId,
+          user.baseCurrency,
+          pocket,
+          day,
+          value,
+          replaces?.yieldAmount,
+        ),
+      );
     }
     const context = { userId, baseCurrency: user.baseCurrency, yieldCategoryId: category.id };
     return this.prisma.$transaction(async (tx) => {
       const created: string[] = [];
-      for (const item of prepared) created.push(await insertValuation(tx, context, item, source));
+      for (const [index, item] of prepared.entries()) {
+        const replaces = items[index].replaces;
+        if (replaces) {
+          await tx.pocketValuation.delete({ where: { id: replaces.id } });
+          if (replaces.transactionId) {
+            await tx.transaction.delete({ where: { id: replaces.transactionId } });
+          }
+        }
+        created.push(await insertValuation(tx, context, item, source));
+      }
       return created;
     });
   }
 
-  /** The yield a valuation would record: value − balance at its date, with the day's rates. */
+  /**
+   * The yield a valuation would record: value − balance at its date, with the day's rates.
+   * `replacedYield` is the yield of the valuation it replaces, left out of the balance.
+   */
   async prepareValuation(
     userId: string,
     baseCurrency: Currency,
     pocket: PocketWithAccount,
     day: LocalDate,
     value: Money,
+    replacedYield?: Money,
   ): Promise<PreparedValuation> {
-    const difference = yieldFromValuation(await this.balances.balance(userId, pocket, day), value);
+    const balance = await this.balances.balance(userId, pocket, day);
+    const difference = yieldFromValuation(
+      replacedYield ? balance.subtract(replacedYield) : balance,
+      value,
+    );
     const rate =
       pocket.currency === baseCurrency || difference.isZero()
         ? undefined

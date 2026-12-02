@@ -34,6 +34,12 @@ const MESSAGES: Record<string, string> = {
     'No podés desactivar esa moneda: la usa una cuenta, una reserva, un fijo o una meta activa. Tu historial se conserva.',
   EXCHANGE_RATE_REQUIRED: 'Todavía no tenemos la cotización de esa moneda: cargala a mano.',
   FIXED_HAS_HISTORY: 'Ese fijo ya generó movimientos o consumos: finalizalo en lugar de borrarlo.',
+  // Investment valuations (INV-03, 04, 16; issue #25).
+  VALUATION_SAME_DAY: 'Ya cargaste un valor para ese día.',
+  VALUATION_NOT_LATEST:
+    'Ya hay un valor cargado en una fecha posterior. Elegí esa fecha o una más nueva.',
+  VALUATION_IN_FUTURE: 'La fecha no puede ser futura.',
+  VALUATION_AUTOMATIC: 'Esta inversión se valúa sola con su precio: no se carga a mano.',
   // Sign-in with providers (AUTH-06 to 08); they arrive as /ingresar?error=CODE.
   ACCOUNT_EXISTS_LINK_REQUIRED:
     'Ya tenés una cuenta con ese email. Ingresá con tu contraseña y vinculá Google desde tu perfil.',

@@ -16,8 +16,8 @@ describe('investments', () => {
       .post('/api/v1/transfers')
       .send({ fromPocketId: available.id, toPocketId: to.id, amountOut, date, intent: 'INVEST' })
       .expect(201);
-  const value = (items: { pocketId: string; date: string; value: string }[]) =>
-    api().post('/api/v1/investments/valuations').send({ items });
+  const value = (items: { pocketId: string; date: string; value: string }[], replace?: boolean) =>
+    api().post('/api/v1/investments/valuations').send({ items, replace });
   const overview = async (): Promise<Investments> =>
     (await api().get('/api/v1/investments').expect(200)).body;
 
@@ -154,12 +154,59 @@ describe('investments', () => {
     const same = await value([{ pocketId: cedears.id, date: '2026-10-20', value: '20' }]).expect(
       409,
     );
-    expect(same.body.code).toBe('VALUATION_NOT_LATEST');
-    await value([{ pocketId: cedears.id, date: '2026-10-19', value: '20' }]).expect(409);
+    expect(same.body).toMatchObject({
+      code: 'VALUATION_SAME_DAY',
+      pocketId: cedears.id,
+      date: '2026-10-20',
+    });
+    const earlier = await value([{ pocketId: cedears.id, date: '2026-10-19', value: '20' }]).expect(
+      409,
+    );
+    expect(earlier.body.code).toBe('VALUATION_NOT_LATEST');
+    // Replacing is for that same day only: never an earlier one.
+    await value([{ pocketId: cedears.id, date: '2026-10-19', value: '20' }], true).expect(409);
     const future = await value([{ pocketId: cedears.id, date: '2026-10-24', value: '20' }]).expect(
       422,
     );
     expect(future.body.code).toBe('VALUATION_IN_FUTURE');
+  });
+
+  it('issue #25: the same day again replaces the valuation and recomputes its yield', async () => {
+    await invest(cedears, '500000');
+    const first = (
+      await value([{ pocketId: cedears.id, date: '2026-10-23', value: '540000' }]).expect(201)
+    ).body.items[0];
+    expect(first.yield).toBe('40000.00');
+
+    const replaced = await value(
+      [{ pocketId: cedears.id, date: '2026-10-23', value: '530000' }],
+      true,
+    ).expect(201);
+    // Measured against the balance without the replaced valuation: 530.000 − 500.000.
+    expect(replaced.body.items[0]).toMatchObject({ value: '530000.00', yield: '30000.00' });
+    expect(await balanceOf(ctx.app, user, cedears.id)).toBe('530000.00');
+    const list = (await api().get(`/api/v1/pockets/${cedears.id}/valuations`).expect(200)).body
+      .items;
+    expect(list).toHaveLength(1);
+    expect(await ctx.prisma.transaction.count({ where: { id: first.transactionId } })).toBe(0);
+
+    // Back to the balance: the yield goes and no movement is left.
+    const back = await value(
+      [{ pocketId: cedears.id, date: '2026-10-23', value: '500000' }],
+      true,
+    ).expect(201);
+    expect(back.body.items[0]).toMatchObject({ yield: '0.00', transactionId: null });
+    expect(await balanceOf(ctx.app, user, cedears.id)).toBe('500000.00');
+  });
+
+  it('isolation: replacing goes through the owner, another user gets a 404', async () => {
+    await value([{ pocketId: cedears.id, date: '2026-10-23', value: '10' }]).expect(201);
+    const other = await registerUser(ctx.app);
+    await as(ctx.app, other)
+      .post('/api/v1/investments/valuations')
+      .send({ items: [{ pocketId: cedears.id, date: '2026-10-23', value: '99' }], replace: true })
+      .expect(404);
+    expect(await balanceOf(ctx.app, user, cedears.id)).toBe('10.00');
   });
 
   it('deleting the last valuation deletes its yield; earlier ones wait (INV-04)', async () => {
