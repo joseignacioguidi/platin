@@ -7,6 +7,7 @@ import {
   PocketValuationsController,
   ValuationsController,
 } from './investments.controller';
+import { FundScaleFixService } from './fund-scale-fix.service';
 import { HoldingsService } from './holdings.service';
 import { InvestmentPricingService } from './investment-pricing.service';
 import { InvestmentsService } from './investments.service';
@@ -20,7 +21,7 @@ import { InvestmentsService } from './investments.service';
     HoldingsController,
     HoldingAdjustmentsController,
   ],
-  providers: [InvestmentsService, InvestmentPricingService, HoldingsService],
-  exports: [InvestmentsService, HoldingsService],
+  providers: [InvestmentsService, InvestmentPricingService, HoldingsService, FundScaleFixService],
+  exports: [InvestmentsService, HoldingsService, FundScaleFixService],
 })
 export class InvestmentsModule {}

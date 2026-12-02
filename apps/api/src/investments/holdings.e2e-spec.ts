@@ -5,6 +5,8 @@ import { addPocket, balanceOf, createAccount } from '../../test/fixtures';
 import { createTestApp, resetDatabase, TestContext } from '../../test/test-app';
 import { ClockService } from '../common/clock.service';
 import { ArgentinaDatosProvider } from '../prices/argentinadatos.provider';
+import { PricesService } from '../prices/prices.service';
+import { FUND_UNIT_PRICE_MIGRATION, FundScaleFixService } from './fund-scale-fix.service';
 
 /**
  * Phase 43: mutual funds with an automatic price. The real ArgentinaDatos provider runs against a
@@ -122,21 +124,21 @@ describe('linked investments (FCI)', () => {
     expect(res.body.pricing).toMatchObject({
       mode: 'MARKET',
       units: '150.00000000',
-      price: '20615.519000',
+      price: '20.615519',
       priceDate: '2026-11-24',
       stale: false,
-      marketValue: '3092327.85',
+      marketValue: '3092.33',
       listing: { name: 'Super Ahorro $ - Clase A', symbol: 'Super Ahorro $', currency: 'ARS' },
     });
     const overview = (await api().get('/api/v1/investments').expect(200)).body;
-    expect(overview.totals[0].value).toBe('3092327.85');
+    expect(overview.totals[0].value).toBe('3092.33');
     expect(overview.overdue).toBe(false);
     // INV-16: linking values it at market today, so its balance is its value.
-    expect(await balanceOf(ctx.app, user, fund.id)).toBe('3092327.85');
+    expect(await balanceOf(ctx.app, user, fund.id)).toBe('3092.33');
     const valuations = (await api().get(`/api/v1/pockets/${fund.id}/valuations`).expect(200)).body
       .items;
     expect(valuations).toMatchObject([
-      { date: '2026-11-25', value: '3092327.85', source: 'AUTO', yield: '3092327.85' },
+      { date: '2026-11-25', value: '3092.33', source: 'AUTO', yield: '3092.33' },
     ]);
   });
 
@@ -255,12 +257,12 @@ describe('linked investments (FCI)', () => {
     const pricing = (await pocketOf(fund.id)).pricing;
     expect(pricing).toMatchObject({
       stale: true,
-      price: '20615.519000',
+      price: '20.615519',
       priceDate: '2026-11-24',
-      marketValue: '3092327.85',
+      marketValue: '3092.33',
     });
     const overview = (await api().get('/api/v1/investments').expect(200)).body;
-    expect(overview.totals[0].value).toBe('3092327.85');
+    expect(overview.totals[0].value).toBe('3092.33');
   });
 
   it('at the start of the month it values with the unit value of the last day of the previous one', async () => {
@@ -269,14 +271,14 @@ describe('linked investments (FCI)', () => {
     await api().post('/api/v1/sync').expect(200);
     const valuations = (await api().get(`/api/v1/pockets/${fund.id}/valuations`).expect(200)).body
       .items;
-    // 150 × 20.900 (the value of 30/11 from the history).
+    // 150 × 20,9 (the value of 30/11 from the history: vcp 20.900 ÷ 1.000).
     expect(valuations[0]).toMatchObject({
       date: '2026-11-30',
-      value: '3135000.00',
+      value: '3135.00',
       source: 'AUTO',
     });
     expect(requests).toContain('https://ad.test/v1/finanzas/fci/mercadoDinero/2026/11/30');
-    expect(await balanceOf(ctx.app, user, fund.id)).toBe('3135000.00');
+    expect(await balanceOf(ctx.app, user, fund.id)).toBe('3135.00');
   });
 
   it('"Pasar a manual" keeps the history and goes back to being valued by hand', async () => {
@@ -286,7 +288,84 @@ describe('linked investments (FCI)', () => {
     const res = await api().delete(`/api/v1/pockets/${fund.id}/holding`).expect(200);
     expect(res.body.pricing).toMatchObject({ mode: 'MANUAL', units: null, listing: null });
     expect(res.body.lastValuation).toMatchObject({ date: '2026-11-30', source: 'AUTO' });
-    expect(await balanceOf(ctx.app, user, fund.id)).toBe('3135000.00');
+    expect(await balanceOf(ctx.app, user, fund.id)).toBe('3135.00');
+  });
+
+  it('ADR 0052: a price ~1.000 times the last one is not stored', async () => {
+    const instrument = await classA();
+    const prices = ctx.app.get(PricesService);
+    const priced = {
+      ...instrument,
+      externalId: instrument.name,
+      source: 'ARGENTINADATOS' as const,
+      category: 'mercadoDinero',
+    };
+    await prices.storePrices(
+      [priced],
+      [{ externalId: instrument.name, date: parseLocalDate('2026-11-25'), price: '20615.52' }],
+    );
+    expect((await prices.stored([instrument.id])).get(instrument.id)).toMatchObject({
+      price: '20.615519',
+      date: '2026-11-24',
+    });
+    await prices.storePrices(
+      [priced],
+      [{ externalId: instrument.name, date: parseLocalDate('2026-11-25'), price: '20.7' }],
+    );
+    expect((await prices.stored([instrument.id])).get(instrument.id)).toMatchObject({
+      price: '20.700000',
+      date: '2026-11-25',
+    });
+  });
+
+  it('issue #27: fix-fund-scale divides what was valued with the old prices, once', async () => {
+    // As the old prices left it: linked at 20.615,519 per unit, then back to manual and a typed value.
+    await link(fund, (await classA()).id, '150').expect(200);
+    const auto = await ctx.prisma.pocketValuation.findFirstOrThrow({
+      where: { pocketId: fund.id },
+    });
+    await ctx.prisma.transaction.update({
+      where: { id: auto.transactionId as string },
+      data: { amount: '3092327.85', baseAmount: '3092327.85' },
+    });
+    await ctx.prisma.pocketValuation.update({
+      where: { id: auto.id },
+      data: { value: '3092327.85', createdAt: new Date('2026-11-25T15:00:00Z') },
+    });
+    await api().delete(`/api/v1/pockets/${fund.id}/holding`).expect(200);
+    setToday('2026-11-28');
+    await api()
+      .post('/api/v1/investments/valuations')
+      .send({ items: [{ pocketId: fund.id, date: '2026-11-28', value: '3200' }] })
+      .expect(201);
+    expect(await balanceOf(ctx.app, user, fund.id)).toBe('3200.00');
+    await ctx.prisma.$executeRaw`
+      UPDATE "_prisma_migrations" SET finished_at = '2026-11-26T12:00:00Z'
+      WHERE migration_name = ${FUND_UNIT_PRICE_MIGRATION}`;
+
+    const fix = ctx.app.get(FundScaleFixService);
+    const dry = await fix.run(true);
+    expect(dry).toMatchObject([
+      {
+        name: 'Super Ahorro',
+        changes: [
+          '2026-11-25 value 3092327.85 → 3092.33, yield 3092327.85 → 3092.33',
+          '2026-11-28 value 3200.00 → 3200.00, yield -3089127.85 → 107.67',
+        ],
+      },
+    ]);
+    expect(await balanceOf(ctx.app, user, fund.id)).toBe('3200.00');
+
+    await fix.run(false);
+    const valuations = (await api().get(`/api/v1/pockets/${fund.id}/valuations`).expect(200)).body
+      .items;
+    expect(valuations).toMatchObject([
+      { date: '2026-11-28', value: '3200.00', yield: '107.67' },
+      { date: '2026-11-25', value: '3092.33', yield: '3092.33', source: 'AUTO' },
+    ]);
+    expect(await balanceOf(ctx.app, user, fund.id)).toBe('3200.00');
+    // A second run finds nothing left to fix.
+    expect(await fix.run(false)).toEqual([]);
   });
 
   it('isolation: another user cannot link, correct, read or transfer units of my investment', async () => {

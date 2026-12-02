@@ -184,7 +184,7 @@ Catorce módulos; cada caso de uso tiene un código para referenciarlo en el pla
 - **INV-12** Plazo fijo: una inversión de tipo plazo fijo se carga con capital, TNA, fecha de constitución y vencimiento. Su valor se calcula día a día; al vencer queda en el valor final y se marca "Vencido" hasta que se rescata. Sus condiciones se pueden editar (para renovarlo).
 - **INV-13** Bonos y ONs con precio automático (iteración 16): una inversión de tipo bono (soberano, como AL30 o GD46) u ON se vincula como un CEDEAR, en pesos, dólares MEP o dólares cable. La cantidad es el valor nominal y el precio es cada 100 nominales ("1.000 VN × USD 49,61 c/100").
 - **INV-14** Cobro de renta o amortización: en un bono o una ON, "Cobro de renta o amortización" pasa la plata cobrada a una cuenta sin cambiar los nominales. En la lista de movimientos se lee "Cobraste USD 12 de renta de GD46".
-- **INV-15** Precio a la vista: al buscar un instrumento, cada resultado muestra su último precio con la fecha ("$ 20.615,52 al 27/11"). Cada inversión vinculada muestra la cantidad por el precio ("60 CEDEARs × $ 21.420").
+- **INV-15** Precio a la vista: al buscar un instrumento, cada resultado muestra su último precio con la fecha ("$ 20,615519 al 27/11"; el valor cuotaparte con 6 decimales). Cada inversión vinculada muestra la cantidad por el precio ("60 CEDEARs × $ 21.420").
 - **INV-16** Una inversión vinculada vale su cantidad por el precio:
   - Al crearla se carga el instrumento, la cantidad y, opcionalmente, cuánto pagaste. El saldo no se escribe: platin lo calcula y lo muestra antes de guardar.
   - Lo pagado es lo invertido, y la diferencia con el valor de hoy es el rendimiento desde el primer día.
@@ -521,7 +521,7 @@ Ejemplo (tests literales): tenías al empezar $ 300.000; cobraste $ 1.600.000 y 
 - Cantidad de una inversión vinculada = cantidad inicial + unidades de las transferencias que entraron − las de las que salieron + correcciones que suman − correcciones que restan. Se calcula, no se guarda. No puede quedar negativa.
 - Valor a una fecha = cantidad × último precio a esa fecha, redondeado a 2 decimales (mitad hacia arriba). Rendimiento en vivo = valor − invertido neto.
 - Cantidad propuesta al invertir un monto = monto ÷ último precio, con 8 decimales (mitad hacia arriba).
-- Ejemplo FCI: 150 cuotapartes de Super Ahorro $ - Clase A con un valor cuotaparte de $ 20.615,519 valen $ 3.092.327,85. Invertir $ 500.000 a ese valor propone 24,25357324 cuotapartes, que valen $ 500.000,00.
+- Ejemplo FCI: 150 cuotapartes de Super Ahorro $ - Clase A con un valor cuotaparte de $ 20,615519 valen $ 3.092,33. Invertir $ 500.000 a ese valor propone 24.253,57324257 cuotapartes, que valen $ 500.000,00. La CAFCI (y ArgentinaDatos) informa el valor de 1.000 cuotapartes: $ 20.615,519 es el de mil, y el de una es ese ÷ 1.000 (ADR 0052).
 - Ejemplo CEDEAR: 20 AAPL a $ 13.000 valen $ 260.000. Si invertí $ 240.000, el rendimiento en vivo es $ 20.000 (8,33 %).
 - Valuación automática: el primer día que se abre la app en un mes, por cada inversión vinculada o plazo fijo sin valuación en el último día del mes anterior ni después, se registra una con el valor de ese día (el precio de ese día o el anterior más cercano). Genera su rendimiento como cualquier valuación.
 - Plazo fijo: valor a la fecha F = capital + capital × TNA × días ÷ 365, con días desde la constitución hasta F sin pasar del vencimiento, redondeado a 2 decimales.

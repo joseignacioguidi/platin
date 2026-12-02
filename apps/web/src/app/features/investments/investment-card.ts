@@ -126,7 +126,7 @@ import { TermDepositSheet } from './term-deposit-sheet';
               <dt class="text-sm text-muted">{{ t.card.price }}</dt>
               <dd>
                 @if (inv.pricing.price) {
-                  <pl-money [amount]="inv.pricing.price" [currency]="inv.currency" />
+                  <pl-money [amount]="inv.pricing.price" [currency]="inv.currency" [price]="true" />
                   @if (per100()) {
                     <span class="text-sm text-muted"> c/100</span>
                   }

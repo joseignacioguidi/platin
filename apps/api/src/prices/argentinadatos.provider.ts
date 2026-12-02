@@ -1,5 +1,12 @@
 import type { Currency, LocalDate } from '@platin/domain';
-import { addDays, compareDates, dateParts, isLocalDate, parseLocalDate } from '@platin/domain';
+import {
+  addDays,
+  compareDates,
+  dateParts,
+  Decimal,
+  isLocalDate,
+  parseLocalDate,
+} from '@platin/domain';
 import { parseQuotedArray } from '../common/quoted-json';
 import {
   CatalogItem,
@@ -31,8 +38,16 @@ const HOUR_MS = 60 * 60_000;
 export interface FundRow {
   name: string;
   date: LocalDate;
-  /** Unit value as a decimal string. */
+  /** The value of 1.000 units as the CAFCI reports it, a decimal string. See unitValue. */
   vcp: string;
+}
+
+/**
+ * ADR 0052: the CAFCI (and ArgentinaDatos) "vcp" is the value of 1.000 units, not of one:
+ * patrimonio ÷ ccp gives vcp ÷ 1.000. A holding counts units, so the price is vcp ÷ 1.000.
+ */
+export function unitValue(vcp: string): string {
+  return new Decimal(vcp).dividedBy(1000).toFixed();
 }
 
 /** Monday to Friday; holidays are not known, so they count as business days. */
@@ -111,7 +126,7 @@ export function fundsCatalog(
       type: 'MUTUAL_FUND' as const,
       currency: fundCurrency(row.name),
       category,
-      price: { date: row.date, price: row.vcp },
+      price: { date: row.date, price: unitValue(row.vcp) },
     }));
 }
 
@@ -149,7 +164,7 @@ export class ArgentinaDatosProvider implements PriceProvider {
       }
       for (const row of result.value) {
         if (wanted.has(row.name))
-          prices.push({ externalId: row.name, date: row.date, price: row.vcp });
+          prices.push({ externalId: row.name, date: row.date, price: unitValue(row.vcp) });
       }
     }
     if (failures === results.length && results.length > 0) {
@@ -167,7 +182,7 @@ export class ArgentinaDatosProvider implements PriceProvider {
       const path = `/v1/finanzas/fci/${category}/${year}/${pad(month)}/${pad(d)}`;
       const rows = parseFunds(await fetchText(`${this.baseUrl}${path}`, 'ArgentinaDatos'));
       const row = rows.find((r) => r.name === instrument.externalId);
-      if (row) return { externalId: row.name, date: row.date, price: row.vcp };
+      if (row) return { externalId: row.name, date: row.date, price: unitValue(row.vcp) };
     }
     return null;
   }
